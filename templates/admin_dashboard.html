@@ -1,0 +1,71 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Dashboard | EMP</title>
+</head>
+<body>
+
+    <h1>Examination Management Portal</h1>
+    <h2>Admin Dashboard</h2>
+
+    <p>Welcome, {{ session.get('name') }}!</p>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% for category, message in messages %}
+            <p>{{ message }}</p>
+        {% endfor %}
+    {% endwith %}
+
+    <h3>Pending Examiner Registrations</h3>
+
+    {% if pending_examiners %}
+
+        <table border="1" cellpadding="10">
+            <thead>
+                <tr>
+                    <th>Name</th>
+                    <th>Email</th>
+                    <th>Department</th>
+                    <th>Contact Details</th>
+                    <th>Action</th>
+                </tr>
+            </thead>
+
+            <tbody>
+                {% for examiner in pending_examiners %}
+                    <tr>
+                        <td>{{ examiner.name }}</td>
+                        <td>{{ examiner.email }}</td>
+                        <td>{{ examiner.department }}</td>
+                        <td>{{ examiner.contact_details }}</td>
+
+                        <td>
+                            <form method="POST"
+                                  action="{{ url_for('examiner_approval', examiner_id=examiner.user_id, action='approve') }}">
+                                <button type="submit">Approve</button>
+                            </form>
+
+                            <form method="POST"
+                                  action="{{ url_for('examiner_approval', examiner_id=examiner.user_id, action='reject') }}">
+                                <button type="submit">Reject</button>
+                            </form>
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+
+    {% else %}
+
+        <p>No pending examiner registrations.</p>
+
+    {% endif %}
+
+    <br>
+    <a href="{{ url_for('logout') }}">Logout</a>
+
+</body>
+</html>

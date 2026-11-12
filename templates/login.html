@@ -1,0 +1,45 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Login | Examination Management Portal</title>
+</head>
+<body>
+
+    <h1>Examination Management Portal</h1>
+    <h2>Login</h2>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% for category, message in messages %}
+            <p>{{ message }}</p>
+        {% endfor %}
+    {% endwith %}
+
+    <form method="POST" action="{{ url_for('login') }}">
+
+        <label for="email">Email Address</label>
+        <input type="email" id="email" name="email" required>
+
+        <br><br>
+
+        <label for="password">Password</label>
+        <input type="password" id="password" name="password" required>
+
+        <br><br>
+
+        <button type="submit">Login</button>
+
+    </form>
+
+    <p>Don't have a student account?
+        <a href="{{ url_for('student_register') }}">Student Register</a>
+    </p>
+
+    <p>Want to register as an examiner?
+        <a href="{{ url_for('examiner_register') }}">Examiner Register</a>
+    </p>
+
+</body>
+</html>
