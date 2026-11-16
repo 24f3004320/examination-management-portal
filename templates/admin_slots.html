@@ -1,0 +1,44 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Examination Slots</title>
+</head>
+<body>
+    <h1>All Examination Slots</h1>
+
+    <table border="1" cellpadding="8">
+        <tr>
+            <th>Slot ID</th>
+            <th>Examination</th>
+            <th>Course</th>
+            <th>Examiner</th>
+            <th>Date</th>
+            <th>Start Time</th>
+            <th>End Time</th>
+            <th>Capacity</th>
+            <th>Available Seats</th>
+            <th>Status</th>
+        </tr>
+
+        {% for slot in slots %}
+        <tr>
+            <td>{{ slot.slot_id }}</td>
+            <td>{{ slot.exam_name }}</td>
+            <td>{{ slot.course_code }}</td>
+            <td>{{ slot.examiner_name }}</td>
+            <td>{{ slot.slot_date }}</td>
+            <td>{{ slot.start_time }}</td>
+            <td>{{ slot.end_time }}</td>
+            <td>{{ slot.maximum_student_capacity }}</td>
+            <td>{{ slot.available_seats }}</td>
+            <td>{{ slot.status }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="10">No examination slots available.</td></tr>
+        {% endfor %}
+    </table>
+
+    <p><a href="{{ url_for('admin_dashboard') }}">Back to Dashboard</a></p>
+</body>
+</html>

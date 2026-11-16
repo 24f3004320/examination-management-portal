@@ -97,3 +97,29 @@ CREATE TABLE IF NOT EXISTS evaluation_scores (
     UNIQUE (booking_id, rubric_id),
     CHECK (marks_obtained >= 0)
 );
+
+-- ==========================================
+-- EXAMINATION TIMELINE MANAGEMENT
+-- ==========================================
+
+CREATE TABLE IF NOT EXISTS examination_timelines (
+    timeline_id INTEGER PRIMARY KEY AUTOINCREMENT,
+
+    examination_id INTEGER NOT NULL UNIQUE,
+
+    slot_creation_start_date DATE,
+    slot_creation_end_date DATE,
+
+    booking_start_date DATE,
+    booking_end_date DATE,
+
+    slot_creation_open INTEGER NOT NULL DEFAULT 0
+        CHECK (slot_creation_open IN (0, 1)),
+
+    booking_open INTEGER NOT NULL DEFAULT 0
+        CHECK (booking_open IN (0, 1)),
+
+    FOREIGN KEY (examination_id)
+        REFERENCES examinations(exam_id)
+        ON DELETE CASCADE
+);

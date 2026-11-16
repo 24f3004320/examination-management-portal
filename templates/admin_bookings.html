@@ -1,0 +1,90 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Booking Management</title>
+</head>
+<body>
+    <h1>Examination Booking Management</h1>
+    <form method="GET" action="{{ url_for('admin_bookings') }}">
+    <input
+        type="text"
+        name="q"
+        placeholder="Search by student name, student ID or booking ID"
+        value="{{ search }}"
+    >
+    <button type="submit">Search</button>
+    <a href="{{ url_for('admin_bookings') }}">Clear</a>
+</form>
+
+    <table border="1" cellpadding="8">
+        <tr>
+            <th>Booking ID</th>
+            <th>Student</th>
+            <th>Examination</th>
+            <th>Course</th>
+            <th>Date</th>
+            <th>Time</th>
+            <th>Assigned Examiner</th>
+            <th>Status</th>
+            <th>Reschedule</th>
+            <th>Change Examiner</th>
+        </tr>
+
+        {% for booking in bookings %}
+        <tr>
+            <td>{{ booking.booking_id }}</td>
+            <td>{{ booking.student_name }} ({{ booking.student_id }})</td>
+            <td>{{ booking.exam_name }}</td>
+            <td>{{ booking.course_code }}</td>
+            <td>{{ booking.slot_date }}</td>
+            <td>{{ booking.start_time }} - {{ booking.end_time }}</td>
+            <td>{{ booking.examiner_name }}</td>
+            <td>{{ booking.booking_status }}</td>
+
+            <td>
+                {% if booking.booking_status == 'Booked' %}
+                <form method="POST"
+                      action="{{ url_for('reschedule_booking', booking_id=booking.booking_id) }}">
+                    <select name="new_slot_id" required>
+                        <option value="">Select new slot</option>
+                        {% for slot in available_slots %}
+                            {% if slot.examination_id == booking.slot_id %}
+                            {% endif %}
+                            {% if slot.exam_name == booking.exam_name and slot.slot_id != booking.slot_id %}
+                            <option value="{{ slot.slot_id }}">
+                                {{ slot.slot_date }} | {{ slot.start_time }} - {{ slot.end_time }}
+                            </option>
+                            {% endif %}
+                        {% endfor %}
+                    </select>
+                    <button type="submit">Reschedule</button>
+                </form>
+                {% endif %}
+            </td>
+
+            <td>
+                {% if booking.booking_status == 'Booked' %}
+                <form method="POST"
+                      action="{{ url_for('change_booking_examiner', booking_id=booking.booking_id) }}">
+                    <select name="examiner_id" required>
+                        {% for examiner in examiners %}
+                        <option value="{{ examiner.user_id }}"
+                            {% if examiner.user_id == booking.examiner_id %}selected{% endif %}>
+                            {{ examiner.name }}
+                        </option>
+                        {% endfor %}
+                    </select>
+                    <button type="submit">Change</button>
+                </form>
+                {% endif %}
+            </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="10">No bookings found.</td></tr>
+        {% endfor %}
+    </table>
+
+    <p><a href="{{ url_for('admin_dashboard') }}">Back to Dashboard</a></p>
+</body>
+</html>

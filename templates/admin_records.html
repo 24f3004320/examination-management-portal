@@ -1,0 +1,73 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Admin Records</title>
+</head>
+<body>
+    <h1>Admin Records Management</h1>
+
+    <form method="GET">
+        <input type="text" name="q"
+               value="{{ search }}"
+               placeholder="Search by name, email or ID">
+        <button type="submit">Search</button>
+        <a href="{{ url_for('admin_records') }}">Clear</a>
+    </form>
+
+    <h2>Courses</h2>
+    <table border="1" cellpadding="8">
+        <tr><th>ID</th><th>Code</th><th>Name</th><th>Status</th></tr>
+        {% for item in courses %}
+        <tr>
+            <td>{{ item.course_id }}</td>
+            <td>{{ item.course_code }}</td>
+            <td>{{ item.course_name }}</td>
+            <td>{{ item.status }}</td>
+        </tr>
+        {% endfor %}
+    </table>
+
+    <h2>Examinations</h2>
+    <table border="1" cellpadding="8">
+        <tr><th>ID</th><th>Name</th><th>Course</th><th>Type</th><th>Status</th></tr>
+        {% for item in exams %}
+        <tr>
+            <td>{{ item.exam_id }}</td>
+            <td>{{ item.exam_name }}</td>
+            <td>{{ item.course_code }}</td>
+            <td>{{ item.exam_type }}</td>
+            <td>{{ item.status }}</td>
+        </tr>
+        {% endfor %}
+    </table>
+
+    <h2>Students</h2>
+    <table border="1" cellpadding="8">
+        <tr><th>ID</th><th>Name</th><th>Email</th></tr>
+        {% for item in students %}
+        <tr>
+            <td>{{ item.user_id }}</td>
+            <td>{{ item.name }}</td>
+            <td>{{ item.email }}</td>
+        </tr>
+        {% endfor %}
+    </table>
+
+    <h2>Examiners</h2>
+    <table border="1" cellpadding="8">
+        <tr><th>ID</th><th>Name</th><th>Email</th><th>Department</th><th>Status</th></tr>
+        {% for item in examiners %}
+        <tr>
+            <td>{{ item.user_id }}</td>
+            <td>{{ item.name }}</td>
+            <td>{{ item.email }}</td>
+            <td>{{ item.department }}</td>
+            <td>{{ item.status }}</td>
+        </tr>
+        {% endfor %}
+    </table>
+
+    <p><a href="{{ url_for('admin_dashboard') }}">Back to Dashboard</a></p>
+</body>
+</html>

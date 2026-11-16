@@ -1,0 +1,112 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Examination Timelines</title>
+</head>
+<body>
+
+    <h1>Examination Management Portal</h1>
+    <h2>Examination Timeline Management</h2>
+
+    <p>Configure slot creation and student booking periods for each examination.</p>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% for category, message in messages %}
+            <p>{{ message }}</p>
+        {% endfor %}
+    {% endwith %}
+
+    <h3>Examination Timelines</h3>
+
+    <table border="1" cellpadding="10">
+        <tr>
+            <th>Exam ID</th>
+            <th>Examination</th>
+            <th>Course</th>
+            <th>Slot Creation Period</th>
+            <th>Student Booking Period</th>
+            <th>Slot Creation</th>
+            <th>Booking</th>
+            <th>Actions</th>
+        </tr>
+
+        {% for exam in examinations %}
+        <tr>
+            <td>{{ exam.exam_id }}</td>
+            <td>{{ exam.exam_name }}</td>
+            <td>{{ exam.course_code }}</td>
+
+            <td>
+                {% if exam.slot_creation_start_date %}
+                    {{ exam.slot_creation_start_date }}
+                    to
+                    {{ exam.slot_creation_end_date }}
+                {% else %}
+                    Not configured
+                {% endif %}
+            </td>
+
+            <td>
+                {% if exam.booking_start_date %}
+                    {{ exam.booking_start_date }}
+                    to
+                    {{ exam.booking_end_date }}
+                {% else %}
+                    Not configured
+                {% endif %}
+            </td>
+
+            <td>
+    {% if exam.slot_creation_open %}
+        <strong>Open</strong>
+        <form method="POST"
+              action="{{ url_for('toggle_timeline', exam_id=exam.exam_id, action='slot_creation') }}">
+            <button type="submit">Close Slot Creation</button>
+        </form>
+    {% else %}
+        <strong>Closed</strong>
+        <form method="POST"
+              action="{{ url_for('toggle_timeline', exam_id=exam.exam_id, action='slot_creation') }}">
+            <button type="submit">Open Slot Creation</button>
+        </form>
+    {% endif %}
+</td>
+
+            <td>
+    {% if exam.booking_open %}
+        <strong>Open</strong>
+        <form method="POST"
+              action="{{ url_for('toggle_timeline', exam_id=exam.exam_id, action='booking') }}">
+            <button type="submit">Close Booking</button>
+        </form>
+    {% else %}
+        <strong>Closed</strong>
+        <form method="POST"
+              action="{{ url_for('toggle_timeline', exam_id=exam.exam_id, action='booking') }}">
+            <button type="submit">Open Booking</button>
+        </form>
+    {% endif %}
+</td>
+
+            <td>
+                <a href="{{ url_for('configure_timeline', exam_id=exam.exam_id) }}">
+                    Configure Timeline
+                </a>
+            </td>
+        </tr>
+        {% else %}
+        <tr>
+            <td colspan="8">No examinations available.</td>
+        </tr>
+        {% endfor %}
+    </table>
+
+    <p>
+        <a href="{{ url_for('admin_dashboard') }}">
+            Back to Admin Dashboard
+        </a>
+    </p>
+
+</body>
+</html>

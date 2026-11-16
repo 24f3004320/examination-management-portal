@@ -1,0 +1,86 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Examiner Management</title>
+</head>
+<body>
+
+    <h1>Examiner Management</h1>
+
+    <p>View and manage all registered examiners.</p>
+    <p>
+    <a href="{{ url_for('examiner_register') }}">
+        Register New Examiner
+    </a>
+</p>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% for category, message in messages %}
+            <p>{{ message }}</p>
+        {% endfor %}
+    {% endwith %}
+
+    <table border="1" cellpadding="10">
+        <thead>
+            <tr>
+                <th>ID</th>
+                <th>Name</th>
+                <th>Email</th>
+                <th>Department</th>
+                <th>Contact Details</th>
+                <th>Status</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+
+        <tbody>
+            {% for examiner in examiners %}
+            <tr>
+                <td>{{ examiner.user_id }}</td>
+                <td>{{ examiner.name }}</td>
+                <td>{{ examiner.email }}</td>
+                <td>{{ examiner.department }}</td>
+                <td>{{ examiner.contact_details }}</td>
+                <td>{{ examiner.status }}</td>
+
+                <td>
+                    {% if examiner.status == 'Pending' %}
+                        <form method="POST"
+                              action="{{ url_for('examiner_approval', examiner_id=examiner.user_id, action='approve') }}">
+                            <button type="submit">Approve</button>
+                        </form>
+
+                        <form method="POST"
+                              action="{{ url_for('examiner_approval', examiner_id=examiner.user_id, action='reject') }}">
+                            <button type="submit">Reject</button>
+                        </form>
+
+                    {% elif examiner.status == 'Approved' %}
+                        <form method="POST"
+                              action="{{ url_for('examiner_approval', examiner_id=examiner.user_id, action='deactivate') }}">
+                            <button type="submit">Deactivate</button>
+                        </form>
+
+                    {% elif examiner.status == 'Deactivated' %}
+                        <form method="POST"
+                              action="{{ url_for('examiner_approval', examiner_id=examiner.user_id, action='activate') }}">
+                            <button type="submit">Activate</button>
+                        </form>
+                    {% endif %}
+                </td>
+            </tr>
+            {% else %}
+            <tr>
+                <td colspan="7">No examiners registered yet.</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    <p>
+        <a href="{{ url_for('admin_dashboard') }}">Back to Admin Dashboard</a>
+    </p>
+
+</body>
+</html>

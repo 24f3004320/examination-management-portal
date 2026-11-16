@@ -1,0 +1,113 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Edit Examination | EMP</title>
+</head>
+<body>
+
+    <h1>Examination Management Portal</h1>
+    <h2>Edit Examination</h2>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% for category, message in messages %}
+            <p>{{ message }}</p>
+        {% endfor %}
+    {% endwith %}
+
+    <form method="POST"
+          action="{{ url_for('edit_examination', exam_id=examination.exam_id) }}">
+
+        <label for="course_id">Select Course</label>
+        <select id="course_id" name="course_id" required>
+
+            {% for course in courses %}
+                <option value="{{ course.course_id }}"
+                    {% if course.course_id == examination.course_id %}selected{% endif %}>
+                    {{ course.course_code }} - {{ course.course_name }}
+                </option>
+            {% endfor %}
+
+            {% if examination.course_id not in courses|map(attribute='course_id')|list %}
+                <option value="{{ examination.course_id }}" selected>
+                    Existing course (inactive)
+                </option>
+            {% endif %}
+
+        </select>
+
+        <br><br>
+
+        <label for="exam_name">Examination Name</label>
+        <input type="text" id="exam_name" name="exam_name"
+               value="{{ examination.exam_name }}" required>
+
+        <br><br>
+
+        <label for="exam_type">Examination Type</label>
+
+<select id="exam_type" name="exam_type" required>
+
+    <option value="Midterm"
+        {% if examination.exam_type == 'Midterm' %}selected{% endif %}>
+        Midterm
+    </option>
+
+    <option value="End Semester"
+        {% if examination.exam_type == 'End Semester' %}selected{% endif %}>
+        End Semester
+    </option>
+
+    <option value="Practical"
+        {% if examination.exam_type == 'Practical' %}selected{% endif %}>
+        Practical
+    </option>
+
+    <option value="Viva"
+        {% if examination.exam_type == 'Viva' %}selected{% endif %}>
+        Viva
+    </option>
+
+    <option value="Other"
+        {% if examination.exam_type == 'Other' %}selected{% endif %}>
+        Other
+    </option>
+
+</select>
+
+        <br><br>
+
+        <label for="description">Description</label>
+        <br>
+        <textarea id="description" name="description"
+                  rows="4" cols="40">{{ examination.description or '' }}</textarea>
+
+        <br><br>
+
+        <label for="status">Status</label>
+        <select id="status" name="status" required>
+            <option value="Active"
+                {% if examination.status == 'Active' %}selected{% endif %}>
+                Active
+            </option>
+
+            <option value="Inactive"
+                {% if examination.status == 'Inactive' %}selected{% endif %}>
+                Inactive
+            </option>
+        </select>
+
+        <br><br>
+
+        <button type="submit">Save Changes</button>
+
+    </form>
+
+    <br>
+
+    <a href="{{ url_for('examinations') }}">Back to Examinations</a>
+
+</body>
+</html>

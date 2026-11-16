@@ -197,11 +197,36 @@ def logout():
     flash("You have been logged out.", "success")
     return redirect(url_for("login"))
 
-
 @app.route("/admin/dashboard")
 @role_required("admin")
 def admin_dashboard():
     connection = get_db_connection()
+
+    statistics = {
+        "total_courses": connection.execute(
+            "SELECT COUNT(*) FROM courses"
+        ).fetchone()[0],
+
+        "total_examinations": connection.execute(
+            "SELECT COUNT(*) FROM examinations"
+        ).fetchone()[0],
+
+        "total_examiners": connection.execute(
+            "SELECT COUNT(*) FROM users WHERE role = 'examiner'"
+        ).fetchone()[0],
+
+        "total_students": connection.execute(
+            "SELECT COUNT(*) FROM users WHERE role = 'student'"
+        ).fetchone()[0],
+
+        "total_slots": connection.execute(
+            "SELECT COUNT(*) FROM exam_slots"
+        ).fetchone()[0],
+
+        "total_bookings": connection.execute(
+            "SELECT COUNT(*) FROM bookings"
+        ).fetchone()[0]
+    }
 
     pending_examiners = connection.execute(
         """
@@ -219,18 +244,46 @@ def admin_dashboard():
 
     return render_template(
         "admin_dashboard.html",
+        statistics=statistics,
         pending_examiners=pending_examiners
+    )
+
+@app.route("/admin/courses")
+@role_required("admin")
+def courses():
+    connection = get_db_connection()
+
+    all_courses = connection.execute(
+        """
+        SELECT * FROM courses
+        ORDER BY course_id DESC
+        """
+    ).fetchall()
+
+    connection.close()
+
+    return render_template(
+        "courses.html",
+        courses=all_courses
     )
 
 
 @app.route("/admin/examiner/<int:examiner_id>/<action>", methods=["POST"])
 @role_required("admin")
 def examiner_approval(examiner_id, action):
-    if action not in ["approve", "reject"]:
-        flash("Invalid action.", "error")
-        return redirect(url_for("admin_dashboard"))
 
-    status = "Approved" if action == "approve" else "Rejected"
+    status_actions = {
+        "approve": "Approved",
+        "reject": "Rejected",
+        "deactivate": "Deactivated",
+        "activate": "Approved"
+    }
+
+    if action not in status_actions:
+        flash("Invalid action.", "error")
+        return redirect(url_for("examiner_management"))
+
+    status = status_actions[action]
 
     connection = get_db_connection()
 
@@ -251,13 +304,41 @@ def examiner_approval(examiner_id, action):
     else:
         flash(f"Examiner {status.lower()} successfully.", "success")
 
-    return redirect(url_for("admin_dashboard"))
+    return redirect(url_for("examiner_management"))
 
 
-@app.route("/examiner/dashboard")
-@role_required("examiner")
-def examiner_dashboard():
-    return render_template("examiner_dashboard.html")
+# ==========================================
+# EXAMINER MANAGEMENT
+# ==========================================
+
+@app.route("/admin/examiners")
+@role_required("admin")
+def examiner_management():
+
+    connection = get_db_connection()
+
+    all_examiners = connection.execute(
+        """
+        SELECT
+            users.user_id,
+            users.name,
+            users.email,
+            examiner_profiles.department,
+            examiner_profiles.contact_details,
+            examiner_profiles.status
+        FROM users
+        JOIN examiner_profiles
+        ON users.user_id = examiner_profiles.examiner_id
+        ORDER BY users.user_id DESC
+        """
+    ).fetchall()
+
+    connection.close()
+
+    return render_template(
+        "examiner_management.html",
+        examiners=all_examiners
+    )
 
 
 @app.route("/student/dashboard")
@@ -265,6 +346,1101 @@ def examiner_dashboard():
 def student_dashboard():
     return render_template("student_dashboard.html")
 
+
+# ==========================================
+# ADD COURSE
+# ==========================================
+
+@app.route("/admin/courses/add", methods=["GET", "POST"])
+@role_required("admin")
+def add_course():
+    if request.method == "POST":
+        course_code = request.form.get("course_code", "").strip().upper()
+        course_name = request.form.get("course_name", "").strip()
+        description = request.form.get("description", "").strip()
+
+        if not course_code or not course_name:
+            flash("Course code and course name are required.", "error")
+            return redirect(url_for("add_course"))
+
+        connection = get_db_connection()
+
+        try:
+            connection.execute(
+                """
+                INSERT INTO courses
+                (course_code, course_name, description)
+                VALUES (?, ?, ?)
+                """,
+                (course_code, course_name, description)
+            )
+
+            connection.commit()
+            flash("Course added successfully!", "success")
+            return redirect(url_for("courses"))
+
+        except sqlite3.IntegrityError:
+            flash("A course with this code already exists.", "error")
+            return redirect(url_for("add_course"))
+
+        finally:
+            connection.close()
+
+    return render_template("add_course.html")
+
+
+# ==========================================
+# EDIT COURSE
+# ==========================================
+
+@app.route("/admin/courses/edit/<int:course_id>", methods=["GET", "POST"])
+@role_required("admin")
+def edit_course(course_id):
+    connection = get_db_connection()
+
+    course = connection.execute(
+        "SELECT * FROM courses WHERE course_id = ?",
+        (course_id,)
+    ).fetchone()
+
+    if course is None:
+        connection.close()
+        flash("Course not found.", "error")
+        return redirect(url_for("courses"))
+
+    if request.method == "POST":
+        course_code = request.form.get("course_code", "").strip().upper()
+        course_name = request.form.get("course_name", "").strip()
+        description = request.form.get("description", "").strip()
+        status = request.form.get("status", "Active")
+
+        if not course_code or not course_name:
+            connection.close()
+            flash("Course code and name are required.", "error")
+            return redirect(url_for("edit_course", course_id=course_id))
+
+        if status not in ["Active", "Inactive"]:
+            connection.close()
+            flash("Invalid course status.", "error")
+            return redirect(url_for("edit_course", course_id=course_id))
+
+        try:
+            connection.execute(
+                """
+                UPDATE courses
+                SET course_code = ?,
+                    course_name = ?,
+                    description = ?,
+                    status = ?
+                WHERE course_id = ?
+                """,
+                (course_code, course_name, description, status, course_id)
+            )
+
+            connection.commit()
+            flash("Course updated successfully!", "success")
+            return redirect(url_for("courses"))
+
+        except sqlite3.IntegrityError:
+            flash("This course code is already in use.", "error")
+            return redirect(url_for("edit_course", course_id=course_id))
+
+        finally:
+            connection.close()
+
+    connection.close()
+
+    return render_template("edit_course.html", course=course)
+
+
+# ==========================================
+# DELETE COURSE
+# ==========================================
+
+@app.route("/admin/courses/delete/<int:course_id>", methods=["POST"])
+@role_required("admin")
+def delete_course(course_id):
+    connection = get_db_connection()
+
+    course = connection.execute(
+        "SELECT course_id FROM courses WHERE course_id = ?",
+        (course_id,)
+    ).fetchone()
+
+    if course is None:
+        connection.close()
+        flash("Course not found.", "error")
+        return redirect(url_for("courses"))
+
+    linked_examinations = connection.execute(
+        """
+        SELECT COUNT(*)
+        FROM examinations
+        WHERE course_id = ?
+        """,
+        (course_id,)
+    ).fetchone()[0]
+
+    if linked_examinations > 0:
+        connection.close()
+        flash(
+            "Cannot delete this course because examinations are linked to it.",
+            "error"
+        )
+        return redirect(url_for("courses"))
+
+    connection.execute(
+        "DELETE FROM courses WHERE course_id = ?",
+        (course_id,)
+    )
+
+    connection.commit()
+    connection.close()
+
+    flash("Course deleted successfully!", "success")
+    return redirect(url_for("courses"))
+
+
+# ==========================================
+# EXAMINATION MANAGEMENT
+# ==========================================
+
+# View all examinations
+@app.route("/admin/examinations")
+@role_required("admin")
+def examinations():
+    connection = get_db_connection()
+
+    all_examinations = connection.execute(
+        """
+        SELECT examinations.*, courses.course_code, courses.course_name
+        FROM examinations
+        JOIN courses ON examinations.course_id = courses.course_id
+        ORDER BY examinations.exam_id DESC
+        """
+    ).fetchall()
+
+    connection.close()
+
+    return render_template(
+        "examinations.html",
+        examinations=all_examinations
+    )
+
+
+# Add a new examination
+@app.route("/admin/examinations/add", methods=["GET", "POST"])
+@role_required("admin")
+def add_examination():
+    connection = get_db_connection()
+
+    available_courses = connection.execute(
+        "SELECT * FROM courses WHERE status = 'Active' ORDER BY course_code"
+    ).fetchall()
+
+    if request.method == "POST":
+        course_id = request.form.get("course_id")
+        exam_name = request.form.get("exam_name", "").strip()
+        exam_type = request.form.get("exam_type", "").strip()
+        description = request.form.get("description", "").strip()
+
+        if not course_id or not exam_name or not exam_type:
+            connection.close()
+            flash("Please fill in all required fields.", "error")
+            return redirect(url_for("add_examination"))
+
+        selected_course = connection.execute(
+            "SELECT course_id FROM courses WHERE course_id = ? AND status = 'Active'",
+            (course_id,)
+        ).fetchone()
+
+        if selected_course is None:
+            connection.close()
+            flash("Please select a valid active course.", "error")
+            return redirect(url_for("add_examination"))
+
+        connection.execute(
+            """
+            INSERT INTO examinations
+            (course_id, exam_name, exam_type, description)
+            VALUES (?, ?, ?, ?)
+            """,
+            (course_id, exam_name, exam_type, description)
+        )
+
+        connection.commit()
+        connection.close()
+
+        flash("Examination added successfully!", "success")
+        return redirect(url_for("examinations"))
+
+    connection.close()
+
+    return render_template(
+        "add_examination.html",
+        courses=available_courses
+    )
+
+
+# Edit an examination
+@app.route("/admin/examinations/edit/<int:exam_id>", methods=["GET", "POST"])
+@role_required("admin")
+def edit_examination(exam_id):
+    connection = get_db_connection()
+
+    examination = connection.execute(
+        "SELECT * FROM examinations WHERE exam_id = ?",
+        (exam_id,)
+    ).fetchone()
+
+    if examination is None:
+        connection.close()
+        flash("Examination not found.", "error")
+        return redirect(url_for("examinations"))
+
+    available_courses = connection.execute(
+        "SELECT * FROM courses WHERE status = 'Active' ORDER BY course_code"
+    ).fetchall()
+
+    if request.method == "POST":
+        course_id = request.form.get("course_id")
+        exam_name = request.form.get("exam_name", "").strip()
+        exam_type = request.form.get("exam_type", "").strip()
+        description = request.form.get("description", "").strip()
+        status = request.form.get("status", "Active")
+
+        if not course_id or not exam_name or not exam_type:
+            connection.close()
+            flash("Please fill in all required fields.", "error")
+            return redirect(url_for("edit_examination", exam_id=exam_id))
+
+        if status not in ["Active", "Inactive"]:
+            connection.close()
+            flash("Invalid examination status.", "error")
+            return redirect(url_for("edit_examination", exam_id=exam_id))
+
+        selected_course = connection.execute(
+            "SELECT course_id FROM courses WHERE course_id = ?",
+            (course_id,)
+        ).fetchone()
+
+        if selected_course is None:
+            connection.close()
+            flash("Please select a valid course.", "error")
+            return redirect(url_for("edit_examination", exam_id=exam_id))
+
+        connection.execute(
+            """
+            UPDATE examinations
+            SET course_id = ?,
+                exam_name = ?,
+                exam_type = ?,
+                description = ?,
+                status = ?
+            WHERE exam_id = ?
+            """,
+            (course_id, exam_name, exam_type, description, status, exam_id)
+        )
+
+        connection.commit()
+        connection.close()
+
+        flash("Examination updated successfully!", "success")
+        return redirect(url_for("examinations"))
+
+    connection.close()
+
+    return render_template(
+        "edit_examination.html",
+        examination=examination,
+        courses=available_courses
+    )
+
+
+# Delete an examination
+@app.route("/admin/examinations/delete/<int:exam_id>", methods=["POST"])
+@role_required("admin")
+def delete_examination(exam_id):
+    connection = get_db_connection()
+
+    examination = connection.execute(
+        "SELECT exam_id FROM examinations WHERE exam_id = ?",
+        (exam_id,)
+    ).fetchone()
+
+    if examination is None:
+        connection.close()
+        flash("Examination not found.", "error")
+        return redirect(url_for("examinations"))
+
+    # Protect examinations that already have slots or bookings
+    linked_slots = connection.execute(
+        """
+        SELECT COUNT(*)
+        FROM exam_slots
+        WHERE examination_id = ?
+        """,
+        (exam_id,)
+    ).fetchone()[0]
+
+    if linked_slots > 0:
+        connection.close()
+        flash(
+            "Cannot delete this examination because examination slots are linked to it.",
+            "error"
+        )
+        return redirect(url_for("examinations"))
+
+    connection.execute(
+        "DELETE FROM examinations WHERE exam_id = ?",
+        (exam_id,)
+    )
+
+    connection.commit()
+    connection.close()
+
+    flash("Examination deleted successfully!", "success")
+    return redirect(url_for("examinations"))
+
+
+# ==========================================
+# EXAMINATION RUBRIC MANAGEMENT
+# ==========================================
+
+# View rubrics for an examination
+@app.route("/admin/examinations/<int:exam_id>/rubrics")
+@role_required("admin")
+def rubrics(exam_id):
+    connection = get_db_connection()
+
+    examination = connection.execute(
+        "SELECT * FROM examinations WHERE exam_id = ?",
+        (exam_id,)
+    ).fetchone()
+
+    if examination is None:
+        connection.close()
+        flash("Examination not found.", "error")
+        return redirect(url_for("examinations"))
+
+    all_rubrics = connection.execute(
+        """
+        SELECT * FROM exam_rubrics
+        WHERE examination_id = ?
+        ORDER BY rubric_id
+        """,
+        (exam_id,)
+    ).fetchall()
+
+    connection.close()
+
+    return render_template(
+        "rubrics.html",
+        examination=examination,
+        rubrics=all_rubrics
+    )
+
+
+# Add a rubric
+@app.route(
+    "/admin/examinations/<int:exam_id>/rubrics/add",
+    methods=["GET", "POST"]
+)
+@role_required("admin")
+def add_rubric(exam_id):
+    connection = get_db_connection()
+
+    examination = connection.execute(
+        "SELECT * FROM examinations WHERE exam_id = ?",
+        (exam_id,)
+    ).fetchone()
+
+    if examination is None:
+        connection.close()
+        flash("Examination not found.", "error")
+        return redirect(url_for("examinations"))
+
+    if request.method == "POST":
+        criterion_name = request.form.get(
+            "criterion_name", ""
+        ).strip()
+
+        description = request.form.get(
+            "description", ""
+        ).strip()
+
+        try:
+            maximum_marks = float(request.form.get("maximum_marks", ""))
+            weightage = float(request.form.get("weightage", ""))
+        except ValueError:
+            connection.close()
+            flash("Enter valid numerical values.", "error")
+            return redirect(url_for("add_rubric", exam_id=exam_id))
+
+        if (
+            not criterion_name
+            or maximum_marks <= 0
+            or weightage <= 0
+            or weightage > 100
+        ):
+            connection.close()
+            flash(
+                "Enter a criterion, positive maximum marks, and weightage between 0 and 100.",
+                "error"
+            )
+            return redirect(url_for("add_rubric", exam_id=exam_id))
+
+        connection.execute(
+            """
+            INSERT INTO exam_rubrics
+            (examination_id, criterion_name, maximum_marks,
+             weightage, description)
+            VALUES (?, ?, ?, ?, ?)
+            """,
+            (
+                exam_id,
+                criterion_name,
+                maximum_marks,
+                weightage,
+                description
+            )
+        )
+
+        connection.commit()
+        connection.close()
+
+        flash("Rubric added successfully!", "success")
+        return redirect(url_for("rubrics", exam_id=exam_id))
+
+    connection.close()
+
+    return render_template(
+        "add_rubric.html",
+        examination=examination
+    )
+
+
+# Edit a rubric
+@app.route(
+    "/admin/rubrics/edit/<int:rubric_id>",
+    methods=["GET", "POST"]
+)
+@role_required("admin")
+def edit_rubric(rubric_id):
+    connection = get_db_connection()
+
+    rubric = connection.execute(
+        "SELECT * FROM exam_rubrics WHERE rubric_id = ?",
+        (rubric_id,)
+    ).fetchone()
+
+    if rubric is None:
+        connection.close()
+        flash("Rubric not found.", "error")
+        return redirect(url_for("examinations"))
+
+    if request.method == "POST":
+        criterion_name = request.form.get(
+            "criterion_name", ""
+        ).strip()
+
+        description = request.form.get(
+            "description", ""
+        ).strip()
+
+        try:
+            maximum_marks = float(request.form.get("maximum_marks", ""))
+            weightage = float(request.form.get("weightage", ""))
+        except ValueError:
+            connection.close()
+            flash("Enter valid numerical values.", "error")
+            return redirect(url_for("edit_rubric", rubric_id=rubric_id))
+
+        if (
+            not criterion_name
+            or maximum_marks <= 0
+            or weightage <= 0
+            or weightage > 100
+        ):
+            connection.close()
+            flash("Invalid rubric details.", "error")
+            return redirect(url_for("edit_rubric", rubric_id=rubric_id))
+
+        connection.execute(
+            """
+            UPDATE exam_rubrics
+            SET criterion_name = ?,
+                maximum_marks = ?,
+                weightage = ?,
+                description = ?
+            WHERE rubric_id = ?
+            """,
+            (
+                criterion_name,
+                maximum_marks,
+                weightage,
+                description,
+                rubric_id
+            )
+        )
+
+        connection.commit()
+        exam_id = rubric["examination_id"]
+        connection.close()
+
+        flash("Rubric updated successfully!", "success")
+        return redirect(url_for("rubrics", exam_id=exam_id))
+
+    connection.close()
+
+    return render_template("edit_rubric.html", rubric=rubric)
+
+
+# Delete a rubric
+@app.route(
+    "/admin/rubrics/delete/<int:rubric_id>",
+    methods=["POST"]
+)
+@role_required("admin")
+def delete_rubric(rubric_id):
+    connection = get_db_connection()
+
+    rubric = connection.execute(
+        "SELECT * FROM exam_rubrics WHERE rubric_id = ?",
+        (rubric_id,)
+    ).fetchone()
+
+    if rubric is None:
+        connection.close()
+        flash("Rubric not found.", "error")
+        return redirect(url_for("examinations"))
+
+    exam_id = rubric["examination_id"]
+
+    connection.execute(
+        "DELETE FROM exam_rubrics WHERE rubric_id = ?",
+        (rubric_id,)
+    )
+
+    connection.commit()
+    connection.close()
+
+    flash("Rubric deleted successfully!", "success")
+    return redirect(url_for("rubrics", exam_id=exam_id))
+
+
+# ==========================================
+# EXAMINATION TIMELINE MANAGEMENT
+# ==========================================
+
+# View timelines for all examinations
+@app.route("/admin/timelines")
+@role_required("admin")
+def examination_timelines():
+
+    connection = get_db_connection()
+
+    all_examinations = connection.execute(
+        """
+        SELECT
+            examinations.exam_id,
+            examinations.exam_name,
+            courses.course_code,
+            examination_timelines.timeline_id,
+            examination_timelines.slot_creation_start_date,
+            examination_timelines.slot_creation_end_date,
+            examination_timelines.booking_start_date,
+            examination_timelines.booking_end_date,
+            examination_timelines.slot_creation_open,
+            examination_timelines.booking_open
+        FROM examinations
+        JOIN courses
+            ON examinations.course_id = courses.course_id
+        LEFT JOIN examination_timelines
+            ON examinations.exam_id =
+               examination_timelines.examination_id
+        ORDER BY examinations.exam_id DESC
+        """
+    ).fetchall()
+
+    connection.close()
+
+    return render_template(
+        "examination_timelines.html",
+        examinations=all_examinations
+    )
+
+
+# Configure or update a timeline
+@app.route(
+    "/admin/timelines/<int:exam_id>",
+    methods=["GET", "POST"]
+)
+@role_required("admin")
+def configure_timeline(exam_id):
+
+    connection = get_db_connection()
+
+    examination = connection.execute(
+        """
+        SELECT * FROM examinations
+        WHERE exam_id = ?
+        """,
+        (exam_id,)
+    ).fetchone()
+
+    if examination is None:
+        connection.close()
+        flash("Examination not found.", "error")
+        return redirect(url_for("examination_timelines"))
+
+    timeline = connection.execute(
+        """
+        SELECT * FROM examination_timelines
+        WHERE examination_id = ?
+        """,
+        (exam_id,)
+    ).fetchone()
+
+    if request.method == "POST":
+
+        slot_start = request.form.get("slot_creation_start_date")
+        slot_end = request.form.get("slot_creation_end_date")
+        booking_start = request.form.get("booking_start_date")
+        booking_end = request.form.get("booking_end_date")
+
+        if not all([slot_start, slot_end, booking_start, booking_end]):
+            connection.close()
+            flash("Please fill in all timeline dates.", "error")
+            return redirect(
+                url_for("configure_timeline", exam_id=exam_id)
+            )
+
+        if slot_start > slot_end or booking_start > booking_end:
+            connection.close()
+            flash("End dates must be on or after start dates.", "error")
+            return redirect(
+                url_for("configure_timeline", exam_id=exam_id)
+            )
+
+        if timeline is None:
+            connection.execute(
+                """
+                INSERT INTO examination_timelines (
+                    examination_id,
+                    slot_creation_start_date,
+                    slot_creation_end_date,
+                    booking_start_date,
+                    booking_end_date
+                )
+                VALUES (?, ?, ?, ?, ?)
+                """,
+                (exam_id, slot_start, slot_end, booking_start, booking_end)
+            )
+        else:
+            connection.execute(
+                """
+                UPDATE examination_timelines
+                SET slot_creation_start_date = ?,
+                    slot_creation_end_date = ?,
+                    booking_start_date = ?,
+                    booking_end_date = ?
+                WHERE examination_id = ?
+                """,
+                (slot_start, slot_end, booking_start, booking_end, exam_id)
+            )
+
+        connection.commit()
+        connection.close()
+
+        flash("Examination timeline saved successfully!", "success")
+        return redirect(url_for("examination_timelines"))
+
+    connection.close()
+
+    return render_template(
+        "configure_timeline.html",
+        examination=examination,
+        timeline=timeline
+    )
+
+
+# ==========================================
+# OPEN / CLOSE TIMELINE ACTIVITIES
+# ==========================================
+
+@app.route(
+    "/admin/timelines/<int:exam_id>/<action>",
+    methods=["POST"]
+)
+@role_required("admin")
+def toggle_timeline(exam_id, action):
+
+    if action not in ["slot_creation", "booking"]:
+        flash("Invalid timeline action.", "error")
+        return redirect(url_for("examination_timelines"))
+
+    connection = get_db_connection()
+
+    timeline = connection.execute(
+        """
+        SELECT * FROM examination_timelines
+        WHERE examination_id = ?
+        """,
+        (exam_id,)
+    ).fetchone()
+
+    if timeline is None:
+        connection.close()
+        flash("Please configure the timeline dates first.", "error")
+        return redirect(url_for("examination_timelines"))
+
+    if action == "slot_creation":
+        column = "slot_creation_open"
+        start_date = timeline["slot_creation_start_date"]
+        end_date = timeline["slot_creation_end_date"]
+        activity = "Examiner slot creation"
+    else:
+        column = "booking_open"
+        start_date = timeline["booking_start_date"]
+        end_date = timeline["booking_end_date"]
+        activity = "Student booking"
+
+    if not start_date or not end_date:
+        connection.close()
+        flash("Please configure the dates first.", "error")
+        return redirect(url_for("examination_timelines"))
+
+    new_status = 0 if timeline[column] else 1
+
+    connection.execute(
+        f"""
+        UPDATE examination_timelines
+        SET {column} = ?
+        WHERE examination_id = ?
+        """,
+        (new_status, exam_id)
+    )
+
+    connection.commit()
+    connection.close()
+
+    status_message = "opened" if new_status else "closed"
+
+    flash(
+        f"{activity} {status_message} successfully.",
+        "success"
+    )
+
+    return redirect(url_for("examination_timelines"))
+
+
+# ==========================================
+# ADMIN RECORDS, SLOTS AND BOOKINGS
+# ==========================================
+
+# View and search all records
+@app.route("/admin/records")
+@role_required("admin")
+def admin_records():
+
+    search = request.args.get("q", "").strip()
+    pattern = f"%{search}%"
+
+    connection = get_db_connection()
+
+    courses = connection.execute(
+        """
+        SELECT * FROM courses
+        WHERE course_code LIKE ? OR course_name LIKE ?
+        OR CAST(course_id AS TEXT) LIKE ?
+        ORDER BY course_id DESC
+        """, (pattern, pattern, pattern)
+    ).fetchall()
+
+    exams = connection.execute(
+        """
+        SELECT e.*, c.course_code
+        FROM examinations e
+        JOIN courses c ON e.course_id = c.course_id
+        WHERE e.exam_name LIKE ? OR c.course_code LIKE ?
+        OR CAST(e.exam_id AS TEXT) LIKE ?
+        ORDER BY e.exam_id DESC
+        """, (pattern, pattern, pattern)
+    ).fetchall()
+
+    students = connection.execute(
+        """
+        SELECT * FROM users
+        WHERE role = 'student'
+        AND (name LIKE ? OR email LIKE ?
+        OR CAST(user_id AS TEXT) LIKE ?)
+        ORDER BY user_id DESC
+        """, (pattern, pattern, pattern)
+    ).fetchall()
+
+    examiners = connection.execute(
+        """
+        SELECT u.user_id, u.name, u.email,
+               ep.department, ep.status
+        FROM users u
+        JOIN examiner_profiles ep ON u.user_id = ep.examiner_id
+        WHERE u.name LIKE ? OR u.email LIKE ?
+        OR CAST(u.user_id AS TEXT) LIKE ?
+        ORDER BY u.user_id DESC
+        """, (pattern, pattern, pattern)
+    ).fetchall()
+
+    connection.close()
+
+    return render_template(
+        "admin_records.html",
+        courses=courses,
+        exams=exams,
+        students=students,
+        examiners=examiners,
+        search=search
+    )
+
+
+# View all examination slots
+@app.route("/admin/slots")
+@role_required("admin")
+def admin_slots():
+
+    connection = get_db_connection()
+
+    slots = connection.execute(
+        """
+        SELECT
+            s.*,
+            e.exam_name,
+            c.course_code,
+            u.name AS examiner_name
+        FROM exam_slots s
+        JOIN examinations e ON s.examination_id = e.exam_id
+        JOIN courses c ON e.course_id = c.course_id
+        JOIN users u ON s.examiner_id = u.user_id
+        ORDER BY s.slot_date, s.start_time
+        """
+    ).fetchall()
+
+    connection.close()
+
+    return render_template("admin_slots.html", slots=slots)
+
+
+
+# View and search all bookings
+@app.route("/admin/bookings")
+@role_required("admin")
+def admin_bookings():
+
+    connection = get_db_connection()
+
+    # Get search input
+    search = request.args.get("q", "").strip()
+    search_value = f"%{search}%"
+
+    bookings = connection.execute(
+        """
+        SELECT
+            b.booking_id,
+            b.booking_date,
+            b.status AS booking_status,
+            student.name AS student_name,
+            student.user_id AS student_id,
+            s.slot_id,
+            s.examination_id,
+            s.slot_date,
+            s.start_time,
+            s.end_time,
+            s.available_seats,
+            e.exam_name,
+            c.course_code,
+            examiner.name AS examiner_name,
+            examiner.user_id AS examiner_id
+        FROM bookings b
+        JOIN users student ON b.student_id = student.user_id
+        JOIN exam_slots s ON b.slot_id = s.slot_id
+        JOIN examinations e ON s.examination_id = e.exam_id
+        JOIN courses c ON e.course_id = c.course_id
+        JOIN users examiner ON s.examiner_id = examiner.user_id
+        WHERE
+            student.name LIKE ?
+            OR CAST(student.user_id AS TEXT) LIKE ?
+            OR CAST(b.booking_id AS TEXT) LIKE ?
+        ORDER BY b.booking_id DESC
+        """,
+        (search_value, search_value, search_value)
+    ).fetchall()
+
+    examiners = connection.execute(
+        """
+        SELECT u.user_id, u.name
+        FROM users u
+        JOIN examiner_profiles ep ON u.user_id = ep.examiner_id
+        WHERE ep.status = 'Approved'
+        ORDER BY u.name
+        """
+    ).fetchall()
+
+    available_slots = connection.execute(
+        """
+        SELECT s.*, e.exam_name
+        FROM exam_slots s
+        JOIN examinations e ON s.examination_id = e.exam_id
+        WHERE s.available_seats > 0
+          AND s.status = 'Available'
+        ORDER BY s.slot_date, s.start_time
+        """
+    ).fetchall()
+
+    connection.close()
+
+    return render_template(
+        "admin_bookings.html",
+        bookings=bookings,
+        examiners=examiners,
+        available_slots=available_slots,
+        search=search
+    )
+
+
+# Reschedule a booking
+@app.route(
+    "/admin/bookings/reschedule/<int:booking_id>",
+    methods=["POST"]
+)
+@role_required("admin")
+def reschedule_booking(booking_id):
+
+    new_slot_id = request.form.get("new_slot_id")
+
+    if not new_slot_id:
+        flash("Please select a new slot.", "error")
+        return redirect(url_for("admin_bookings"))
+
+    connection = get_db_connection()
+
+    booking = connection.execute(
+        "SELECT * FROM bookings WHERE booking_id = ?",
+        (booking_id,)
+    ).fetchone()
+
+    new_slot = connection.execute(
+        "SELECT * FROM exam_slots WHERE slot_id = ?",
+        (new_slot_id,)
+    ).fetchone()
+
+    if booking is None or new_slot is None:
+        connection.close()
+        flash("Booking or selected slot not found.", "error")
+        return redirect(url_for("admin_bookings"))
+
+    old_slot = connection.execute(
+        "SELECT * FROM exam_slots WHERE slot_id = ?",
+        (booking["slot_id"],)
+    ).fetchone()
+
+    if booking["status"] != "Booked":
+        connection.close()
+        flash("Only booked examinations can be rescheduled.", "error")
+        return redirect(url_for("admin_bookings"))
+
+    if old_slot["examination_id"] != new_slot["examination_id"]:
+        connection.close()
+        flash("A booking can only be moved to a slot for the same examination.", "error")
+        return redirect(url_for("admin_bookings"))
+
+    if new_slot["slot_id"] == old_slot["slot_id"]:
+        connection.close()
+        flash("This is already the assigned slot.", "error")
+        return redirect(url_for("admin_bookings"))
+
+    if new_slot["available_seats"] <= 0:
+        connection.close()
+        flash("The selected slot has no available seats.", "error")
+        return redirect(url_for("admin_bookings"))
+
+    if new_slot["status"] != "Available":
+        connection.close()
+        flash("The selected slot is not available.", "error")
+        return redirect(url_for("admin_bookings"))
+
+    connection.execute(
+        "UPDATE exam_slots SET available_seats = available_seats + 1 WHERE slot_id = ?",
+        (old_slot["slot_id"],)
+    )
+
+    connection.execute(
+        "UPDATE exam_slots SET available_seats = available_seats - 1 WHERE slot_id = ?",
+        (new_slot["slot_id"],)
+    )
+
+    connection.execute(
+        "UPDATE bookings SET slot_id = ? WHERE booking_id = ?",
+        (new_slot_id, booking_id)
+    )
+
+    connection.commit()
+    connection.close()
+
+    flash("Booking rescheduled successfully.", "success")
+    return redirect(url_for("admin_bookings"))
+
+
+# Change the examiner assigned to a booking's slot
+@app.route(
+    "/admin/bookings/change-examiner/<int:booking_id>",
+    methods=["POST"]
+)
+@role_required("admin")
+def change_booking_examiner(booking_id):
+
+    examiner_id = request.form.get("examiner_id")
+
+    connection = get_db_connection()
+
+    booking = connection.execute(
+        "SELECT * FROM bookings WHERE booking_id = ?",
+        (booking_id,)
+    ).fetchone()
+
+    examiner = connection.execute(
+        """
+        SELECT u.user_id
+        FROM users u
+        JOIN examiner_profiles ep ON u.user_id = ep.examiner_id
+        WHERE u.user_id = ? AND ep.status = 'Approved'
+        """,
+        (examiner_id,)
+    ).fetchone()
+
+    if booking is None or examiner is None:
+        connection.close()
+        flash("Invalid booking or examiner.", "error")
+        return redirect(url_for("admin_bookings"))
+
+    if booking["status"] != "Booked":
+        connection.close()
+        flash("Only active bookings can have their examiner changed.", "error")
+        return redirect(url_for("admin_bookings"))
+
+    connection.execute(
+        """
+        UPDATE exam_slots
+        SET examiner_id = ?
+        WHERE slot_id = ?
+        """,
+        (examiner_id, booking["slot_id"])
+    )
+
+    connection.commit()
+    connection.close()
+
+    flash("Assigned examiner changed successfully.", "success")
+    return redirect(url_for("admin_bookings"))
 
 if __name__ == "__main__":
     initialize_database()

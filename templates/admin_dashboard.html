@@ -18,6 +18,62 @@
             <p>{{ message }}</p>
         {% endfor %}
     {% endwith %}
+    <li><a href="{{ url_for('admin_records') }}">Manage All Records</a></li>
+<li><a href="{{ url_for('admin_slots') }}">View Examination Slots</a></li>
+<li><a href="{{ url_for('admin_bookings') }}">Manage Bookings</a></li>
+
+    <hr>
+
+    <h3>Dashboard Overview</h3>
+
+<h3>Management</h3>
+
+<ul>
+    <li>
+        <a href="{{ url_for('courses') }}">Manage Courses</a>
+    </li>
+
+    <li>
+        <a href="{{ url_for('examinations') }}">Manage Examinations</a>
+    </li>
+
+    <li>
+        <a href="{{ url_for('examiner_management') }}">Manage Examiners</a>
+    </li>
+    <li>
+    <a href="{{ url_for('examination_timelines') }}">
+        Manage Examination Timelines
+    </a>
+</li>
+</ul>
+
+    <table border="1" cellpadding="15">
+        <tr>
+            <th>Total Courses</th>
+            <th>Total Examinations</th>
+            <th>Total Examiners</th>
+        </tr>
+
+        <tr>
+            <td>{{ statistics.total_courses }}</td>
+            <td>{{ statistics.total_examinations }}</td>
+            <td>{{ statistics.total_examiners }}</td>
+        </tr>
+
+        <tr>
+            <th>Total Students</th>
+            <th>Total Examination Slots</th>
+            <th>Total Bookings</th>
+        </tr>
+
+        <tr>
+            <td>{{ statistics.total_students }}</td>
+            <td>{{ statistics.total_slots }}</td>
+            <td>{{ statistics.total_bookings }}</td>
+        </tr>
+    </table>
+
+    <hr>
 
     <h3>Pending Examiner Registrations</h3>
 

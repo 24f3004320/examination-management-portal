@@ -1,0 +1,80 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Add Examination | EMP</title>
+</head>
+<body>
+
+    <h1>Examination Management Portal</h1>
+    <h2>Add New Examination</h2>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% for category, message in messages %}
+            <p>{{ message }}</p>
+        {% endfor %}
+    {% endwith %}
+
+    {% if courses %}
+
+        <form method="POST" action="{{ url_for('add_examination') }}">
+
+            <label for="course_id">Select Course</label>
+            <select id="course_id" name="course_id" required>
+                <option value="">Choose a course</option>
+
+                {% for course in courses %}
+                    <option value="{{ course.course_id }}">
+                        {{ course.course_code }} - {{ course.course_name }}
+                    </option>
+                {% endfor %}
+            </select>
+
+            <br><br>
+
+            <label for="exam_name">Examination Name</label>
+            <input type="text" id="exam_name" name="exam_name" required>
+
+            <br><br>
+
+            <label for="exam_type">Examination Type</label>
+            <select id="exam_type" name="exam_type" required>
+                <option value="">Choose examination type</option>
+                <option value="Midterm">Midterm</option>
+                <option value="End Semester">End Semester</option>
+                <option value="Practical">Practical</option>
+                <option value="Viva">Viva</option>
+                <option value="Other">Other</option>
+            </select>
+
+            <br><br>
+
+            <label for="description">Description</label>
+            <br>
+            <textarea id="description" name="description"
+                      rows="4" cols="40"></textarea>
+
+            <br><br>
+
+            <button type="submit">Add Examination</button>
+
+        </form>
+
+    {% else %}
+
+        <p>No active courses available. Please add an active course first.</p>
+
+    {% endif %}
+
+    <br>
+
+    <a href="{{ url_for('examinations') }}">Back to Examinations</a>
+
+    <br><br>
+
+    <a href="{{ url_for('admin_dashboard') }}">Admin Dashboard</a>
+
+</body>
+</html>
