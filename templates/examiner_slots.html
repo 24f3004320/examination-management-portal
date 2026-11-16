@@ -1,0 +1,74 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+    <title>My Examination Slots</title>
+</head>
+<body>
+
+    <h1>My Examination Slots</h1>
+    {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+        {% for category, message in messages %}
+            <p style="color: {% if category == 'error' %}red{% else %}green{% endif %}; font-weight: bold;">
+                {{ message }}
+            </p>
+        {% endfor %}
+    {% endif %}
+{% endwith %}
+
+    <a href="{{ url_for('create_exam_slot') }}">Create New Slot</a>
+
+    <br><br>
+
+    <table border="1" cellpadding="10">
+        <tr>
+            <th>Slot ID</th>
+            <th>Examination</th>
+            <th>Course</th>
+            <th>Date</th>
+            <th>Start Time</th>
+            <th>End Time</th>
+            <th>Capacity</th>
+            <th>Available Seats</th>
+            <th>Status</th>
+            <th>Actions</th>
+        </tr>
+
+        {% for slot in slots %}
+        <tr>
+            <td>{{ slot.slot_id }}</td>
+            <td>{{ slot.exam_name }}</td>
+            <td>{{ slot.course_code }}</td>
+            <td>{{ slot.slot_date }}</td>
+            <td>{{ slot.start_time }}</td>
+            <td>{{ slot.end_time }}</td>
+            <td>{{ slot.maximum_student_capacity }}</td>
+            <td>{{ slot.available_seats }}</td>
+            <td>{{ slot.status }}</td>
+            <td>
+                <a href="{{ url_for('edit_exam_slot', slot_id=slot.slot_id) }}">Edit</a>
+                <a href="{{ url_for('examiner_slot_students', slot_id=slot.slot_id) }}">View Students</a>
+
+                <form method="POST"
+                      action="{{ url_for('delete_exam_slot', slot_id=slot.slot_id) }}"
+                      style="display:inline;">
+                    <button type="submit"
+                            onclick="return confirm('Delete this slot?')">
+                        Delete
+                    </button>
+                </form>
+            </td>
+        </tr>
+        {% else %}
+        <tr>
+            <td colspan="10">No examination slots created yet.</td>
+        </tr>
+        {% endfor %}
+    </table>
+
+    <br>
+    <a href="{{ url_for('examiner_dashboard') }}">Back to Dashboard</a>
+
+</body>
+</html>

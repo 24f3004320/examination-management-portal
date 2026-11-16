@@ -1,0 +1,54 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Edit Examination Slot</title>
+</head>
+<body>
+
+    <h1>Edit Examination Slot</h1>
+
+    <form method="POST">
+
+        <label>Slot Date:</label>
+        <input type="date"
+               name="slot_date"
+               value="{{ slot.slot_date }}"
+               required>
+
+        <br><br>
+
+        <label>Start Time:</label>
+        <input type="time"
+               name="start_time"
+               value="{{ slot.start_time }}"
+               required>
+
+        <br><br>
+
+        <label>End Time:</label>
+        <input type="time"
+               name="end_time"
+               value="{{ slot.end_time }}"
+               required>
+
+        <br><br>
+
+        <label>Maximum Student Capacity:</label>
+        <input type="number"
+               name="maximum_student_capacity"
+               value="{{ slot.maximum_student_capacity }}"
+               min="1"
+               required>
+
+        <br><br>
+
+        <button type="submit">Save Changes</button>
+
+    </form>
+
+    <br>
+    <a href="{{ url_for('examiner_slots') }}">Back to My Slots</a>
+
+</body>
+</html>

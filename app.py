@@ -1,8 +1,11 @@
 
+from multiprocessing.dummy import connection
+from multiprocessing import connection
 import sqlite3
 from functools import wraps
 from flask import Flask, render_template, request, redirect, url_for, session, flash
 from database import DATABASE_PATH, initialize_database, hash_password, verify_password
+from datetime import date
 
 app = Flask(__name__)
 app.secret_key = "emp-development-secret-key"
@@ -338,6 +341,121 @@ def examiner_management():
     return render_template(
         "examiner_management.html",
         examiners=all_examiners
+    )
+
+# ==========================================
+# EXAMINER DASHBOARD
+# ==========================================
+
+@app.route("/examiner/dashboard")
+@role_required("examiner")
+def examiner_dashboard():
+
+    examiner_id = session["user_id"]
+
+    connection = get_db_connection()
+
+    # Get examiner profile
+    examiner = connection.execute(
+        """
+        SELECT
+            u.name,
+            u.email,
+            ep.department,
+            ep.contact_details,
+            ep.status
+        FROM users u
+        JOIN examiner_profiles ep
+            ON u.user_id = ep.examiner_id
+        WHERE u.user_id = ?
+        """,
+        (examiner_id,)
+    ).fetchone()
+
+    # Get examinations assigned through examiner's slots
+    assigned_examinations = connection.execute(
+        """
+        SELECT DISTINCT
+            e.exam_id,
+            e.exam_name,
+            e.exam_type,
+            c.course_code,
+            c.course_name
+        FROM exam_slots s
+        JOIN examinations e
+            ON s.examination_id = e.exam_id
+        JOIN courses c
+            ON e.course_id = c.course_id
+        WHERE s.examiner_id = ?
+        ORDER BY e.exam_id DESC
+        """,
+        (examiner_id,)
+    ).fetchall()
+
+    # Dashboard statistics
+    statistics = {
+        "total_examinations": connection.execute(
+            """
+            SELECT COUNT(DISTINCT examination_id)
+            FROM exam_slots
+            WHERE examiner_id = ?
+            """,
+            (examiner_id,)
+        ).fetchone()[0],
+
+        "total_slots": connection.execute(
+            """
+            SELECT COUNT(*)
+            FROM exam_slots
+            WHERE examiner_id = ?
+            """,
+            (examiner_id,)
+        ).fetchone()[0],
+
+        "total_students": connection.execute(
+            """
+            SELECT COUNT(*)
+            FROM bookings b
+            JOIN exam_slots s ON b.slot_id = s.slot_id
+            WHERE s.examiner_id = ?
+              AND b.status = 'Booked'
+            """,
+            (examiner_id,)
+        ).fetchone()[0],
+
+        "pending_evaluations": connection.execute(
+            """
+            SELECT COUNT(*)
+            FROM bookings b
+            JOIN exam_slots s ON b.slot_id = s.slot_id
+            WHERE s.examiner_id = ?
+              AND b.status = 'Booked'
+              AND EXISTS (
+                  SELECT 1
+                  FROM exam_rubrics r
+                  WHERE r.examination_id = s.examination_id
+              )
+              AND (
+                  SELECT COUNT(DISTINCT es.rubric_id)
+                  FROM evaluation_scores es
+                  WHERE es.booking_id = b.booking_id
+              ) < (
+                  SELECT COUNT(*)
+                  FROM exam_rubrics r
+                  WHERE r.examination_id = s.examination_id
+              )
+            """,
+            (examiner_id,)
+        ).fetchone()[0]
+    }
+
+    connection.close()
+
+    return render_template(
+        "examiner_dashboard.html",
+        examiner=examiner,
+        statistics=statistics,
+        examinations=assigned_examinations
     )
 
 
@@ -1441,6 +1559,560 @@ def change_booking_examiner(booking_id):
 
     flash("Assigned examiner changed successfully.", "success")
     return redirect(url_for("admin_bookings"))
+
+# ==========================================
+# EXAMINER SLOT MANAGEMENT
+# ==========================================
+
+# View examiner's own slots
+@app.route("/examiner/slots")
+@role_required("examiner")
+def examiner_slots():
+
+    examiner_id = session["user_id"]
+    connection = get_db_connection()
+
+    slots = connection.execute(
+        """
+        SELECT
+            s.*,
+            e.exam_name,
+            c.course_code
+        FROM exam_slots s
+        JOIN examinations e ON s.examination_id = e.exam_id
+        JOIN courses c ON e.course_id = c.course_id
+        WHERE s.examiner_id = ?
+        ORDER BY s.slot_date, s.start_time
+        """,
+        (examiner_id,)
+    ).fetchall()
+
+    connection.close()
+
+    return render_template("examiner_slots.html", slots=slots)
+
+
+# Create an examination slot
+@app.route("/examiner/slots/add", methods=["GET", "POST"])
+@role_required("examiner")
+def create_exam_slot():
+
+    examiner_id = session["user_id"]
+    connection = get_db_connection()
+
+    today = date.today().isoformat()
+
+    eligible_examinations = connection.execute(
+        """
+        SELECT
+            e.exam_id,
+            e.exam_name,
+            c.course_code
+        FROM examinations e
+        JOIN courses c ON e.course_id = c.course_id
+        JOIN examination_timelines t
+            ON e.exam_id = t.examination_id
+        WHERE e.status = 'Active'
+          AND t.slot_creation_open = 1
+          AND date(?) BETWEEN date(t.slot_creation_start_date)
+                          AND date(t.slot_creation_end_date)
+        ORDER BY e.exam_name
+        """,
+        (today,)
+    ).fetchall()
+
+    if request.method == "POST":
+
+        examination_id = request.form.get("examination_id")
+        slot_date = request.form.get("slot_date")
+        start_time = request.form.get("start_time")
+        end_time = request.form.get("end_time")
+        capacity_input = request.form.get("maximum_student_capacity")
+
+        try:
+            capacity = int(capacity_input)
+        except (ValueError, TypeError):
+            connection.close()
+            flash("Enter a valid student capacity.", "error")
+            return redirect(url_for("create_exam_slot"))
+
+        examination = connection.execute(
+            """
+            SELECT e.exam_id
+            FROM examinations e
+            JOIN examination_timelines t
+                ON e.exam_id = t.examination_id
+            WHERE e.exam_id = ?
+              AND e.status = 'Active'
+              AND t.slot_creation_open = 1
+              AND date(?) BETWEEN date(t.slot_creation_start_date)
+                              AND date(t.slot_creation_end_date)
+            """,
+            (examination_id, today)
+        ).fetchone()
+
+        if examination is None:
+            connection.close()
+            flash("This examination is not currently open for slot creation.", "error")
+            return redirect(url_for("create_exam_slot"))
+
+        if not slot_date or not start_time or not end_time:
+            connection.close()
+            flash("Please fill in all slot details.", "error")
+            return redirect(url_for("create_exam_slot"))
+
+        if start_time >= end_time:
+            connection.close()
+            flash("End time must be later than start time.", "error")
+            return redirect(url_for("create_exam_slot"))
+
+        if slot_date < today:
+            connection.close()
+            flash("You cannot create a slot in the past.", "error")
+            return redirect(url_for("create_exam_slot"))
+
+        if capacity <= 0:
+            connection.close()
+            flash("Capacity must be greater than zero.", "error")
+            return redirect(url_for("create_exam_slot"))
+
+        connection.execute(
+            """
+            INSERT INTO exam_slots (
+                examination_id,
+                examiner_id,
+                slot_date,
+                start_time,
+                end_time,
+                maximum_student_capacity,
+                available_seats,
+                status
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, 'Available')
+            """,
+            (
+                examination_id,
+                examiner_id,
+                slot_date,
+                start_time,
+                end_time,
+                capacity,
+                capacity
+            )
+        )
+
+        connection.commit()
+        connection.close()
+
+        flash("Examination slot created successfully!", "success")
+        return redirect(url_for("examiner_slots"))
+
+    connection.close()
+
+    return render_template(
+        "create_exam_slot.html",
+        examinations=eligible_examinations
+    )
+
+
+# Edit an examiner's own slot
+@app.route(
+    "/examiner/slots/edit/<int:slot_id>",
+    methods=["GET", "POST"]
+)
+
+@role_required("examiner")
+def edit_exam_slot(slot_id):
+
+    examiner_id = session["user_id"]
+    connection = get_db_connection()
+
+    slot = connection.execute(
+        """
+        SELECT *
+        FROM exam_slots
+        WHERE slot_id = ? AND examiner_id = ?
+        """,
+        (slot_id, examiner_id)
+    ).fetchone()
+
+    if slot is None:
+        connection.close()
+        flash("Slot not found or not assigned to you.", "error")
+        return redirect(url_for("examiner_slots"))
+
+    timeline = connection.execute(
+        """
+        SELECT *
+        FROM examination_timelines
+        WHERE examination_id = ?
+        """,
+        (slot["examination_id"],)
+    ).fetchone()
+
+    today = date.today().isoformat()
+
+    if (
+        timeline is None
+        or timeline["booking_open"] == 1
+        or today >= timeline["booking_start_date"]
+    ):
+        connection.close()
+        flash(
+            "Slots cannot be edited once student booking starts.",
+            "error"
+        )
+        return redirect(url_for("examiner_slots"))
+
+    if request.method == "POST":
+
+        slot_date = request.form.get("slot_date")
+        start_time = request.form.get("start_time")
+        end_time = request.form.get("end_time")
+
+        try:
+            capacity = int(
+                request.form.get("maximum_student_capacity", "")
+            )
+        except (ValueError, TypeError):
+            connection.close()
+            flash("Enter a valid capacity.", "error")
+            return redirect(url_for("edit_exam_slot", slot_id=slot_id))
+
+        booked_students = (
+            slot["maximum_student_capacity"] - slot["available_seats"]
+        )
+
+        if (
+            not slot_date
+            or not start_time
+            or not end_time
+            or start_time >= end_time
+            or capacity <= 0
+            or capacity < booked_students
+            or slot_date < today
+        ):
+            connection.close()
+            flash(
+                "Invalid slot details or capacity is below existing bookings.",
+                "error"
+            )
+            return redirect(url_for("edit_exam_slot", slot_id=slot_id))
+
+        connection.execute(
+            """
+            UPDATE exam_slots
+            SET slot_date = ?,
+                start_time = ?,
+                end_time = ?,
+                maximum_student_capacity = ?,
+                available_seats = ?
+            WHERE slot_id = ? AND examiner_id = ?
+            """,
+            (
+                slot_date,
+                start_time,
+                end_time,
+                capacity,
+                capacity - booked_students,
+                slot_id,
+                examiner_id
+            )
+        )
+
+        connection.commit()
+        connection.close()
+
+        flash("Examination slot updated successfully!", "success")
+        return redirect(url_for("examiner_slots"))
+
+    connection.close()
+
+    return render_template("edit_exam_slot.html", slot=slot)
+
+# Delete an examiner's own slot
+@app.route(
+    "/examiner/slots/delete/<int:slot_id>",
+    methods=["POST"]
+)
+
+@role_required("examiner")
+def delete_exam_slot(slot_id):
+
+    examiner_id = session["user_id"]
+    connection = get_db_connection()
+
+    slot = connection.execute(
+        """
+        SELECT *
+        FROM exam_slots
+        WHERE slot_id = ? AND examiner_id = ?
+        """,
+        (slot_id, examiner_id)
+    ).fetchone()
+
+    if slot is None:
+        connection.close()
+        flash("Slot not found or not assigned to you.", "error")
+        return redirect(url_for("examiner_slots"))
+
+    timeline = connection.execute(
+        """
+        SELECT *
+        FROM examination_timelines
+        WHERE examination_id = ?
+        """,
+        (slot["examination_id"],)
+    ).fetchone()
+
+    booking_count = connection.execute(
+        """
+        SELECT COUNT(*)
+        FROM bookings
+        WHERE slot_id = ?
+        """,
+        (slot_id,)
+    ).fetchone()[0]
+
+    today = date.today().isoformat()
+
+    if (
+        timeline is None
+        or timeline["booking_open"] == 1
+        or today >= timeline["booking_start_date"]
+        or booking_count > 0
+    ):
+        connection.close()
+        flash(
+            "This slot cannot be deleted because booking has started "
+            "or students are booked.",
+            "error"
+        )
+        return redirect(url_for("examiner_slots"))
+
+    connection.execute(
+        """
+        DELETE FROM exam_slots
+        WHERE slot_id = ? AND examiner_id = ?
+        """,
+        (slot_id, examiner_id)
+    )
+
+    connection.commit()
+    connection.close()
+
+    flash("Examination slot deleted successfully!", "success")
+    return redirect(url_for("examiner_slots"))
+
+
+
+# ==========================================
+# VIEW STUDENTS BOOKED INTO EXAMINER SLOTS
+# ==========================================
+
+@app.route("/examiner/slots/<int:slot_id>/students")
+@role_required("examiner")
+def examiner_slot_students(slot_id):
+
+    examiner_id = session["user_id"]
+    connection = get_db_connection()
+
+    slot = connection.execute(
+        """
+        SELECT s.*, e.exam_name, c.course_code
+        FROM exam_slots s
+        JOIN examinations e ON s.examination_id = e.exam_id
+        JOIN courses c ON e.course_id = c.course_id
+        WHERE s.slot_id = ? AND s.examiner_id = ?
+        """,
+        (slot_id, examiner_id)
+    ).fetchone()
+
+    if slot is None:
+        connection.close()
+        flash("Slot not found or not assigned to you.", "error")
+        return redirect(url_for("examiner_slots"))
+
+    students = connection.execute(
+        """
+        SELECT
+            b.booking_id,
+            b.booking_date,
+            b.status,
+            u.user_id AS student_id,
+            u.name AS student_name,
+            u.email AS student_email,
+
+            (
+                SELECT COUNT(DISTINCT es.rubric_id)
+                FROM evaluation_scores es
+                WHERE es.booking_id = b.booking_id
+            ) AS evaluated_rubrics,
+
+            (
+                SELECT COUNT(*)
+                FROM exam_rubrics r
+                WHERE r.examination_id = s.examination_id
+            ) AS total_rubrics
+
+        FROM bookings b
+        JOIN users u ON b.student_id = u.user_id
+        JOIN exam_slots s ON b.slot_id = s.slot_id
+        WHERE b.slot_id = ?
+        ORDER BY b.booking_id
+        """,
+        (slot_id,)
+    ).fetchall()
+
+    connection.close()
+
+    return render_template(
+        "examiner_slot_students.html",
+        slot=slot,
+        students=students
+    )
+# ==========================================
+# STUDENT EVALUATION
+# ==========================================
+
+@app.route(
+    "/examiner/bookings/<int:booking_id>/evaluate",
+    methods=["GET", "POST"]
+)
+@role_required("examiner")
+def evaluate_student(booking_id):
+
+    examiner_id = session["user_id"]
+    connection = get_db_connection()
+
+    # Verify that this booking belongs to a slot assigned to this examiner
+    booking = connection.execute(
+        """
+        SELECT
+            b.booking_id,
+            b.status,
+            u.name AS student_name,
+            u.user_id AS student_id,
+            s.slot_id,
+            s.examination_id,
+            s.slot_date,
+            e.exam_name
+        FROM bookings b
+        JOIN users u ON b.student_id = u.user_id
+        JOIN exam_slots s ON b.slot_id = s.slot_id
+        JOIN examinations e ON s.examination_id = e.exam_id
+        WHERE b.booking_id = ?
+          AND s.examiner_id = ?
+        """,
+        (booking_id, examiner_id)
+    ).fetchone()
+
+    if booking is None:
+        connection.close()
+        flash("Booking not found or not assigned to you.", "error")
+        return redirect(url_for("examiner_dashboard"))
+
+    if booking["status"] != "Booked":
+        connection.close()
+        flash("This booking is not available for evaluation.", "error")
+        return redirect(
+            url_for("examiner_slot_students", slot_id=booking["slot_id"])
+        )
+
+    # Get examination rubrics
+    rubrics = connection.execute(
+        """
+        SELECT *
+        FROM exam_rubrics
+        WHERE examination_id = ?
+        ORDER BY rubric_id
+        """,
+        (booking["examination_id"],)
+    ).fetchall()
+
+    if not rubrics:
+        connection.close()
+        flash("No rubrics have been created for this examination.", "error")
+        return redirect(
+            url_for("examiner_slot_students", slot_id=booking["slot_id"])
+        )
+
+    if request.method == "POST":
+
+        for rubric in rubrics:
+
+            marks_input = request.form.get(
+                f"marks_{rubric['rubric_id']}", ""
+            ).strip()
+
+            remarks = request.form.get(
+                f"remarks_{rubric['rubric_id']}", ""
+            ).strip()
+
+            try:
+                marks = float(marks_input)
+            except ValueError:
+                connection.close()
+                flash("Please enter valid marks for every criterion.", "error")
+                return redirect(
+                    url_for("evaluate_student", booking_id=booking_id)
+                )
+
+            if marks < 0 or marks > rubric["maximum_marks"]:
+                connection.close()
+                flash(
+                    f"Marks for {rubric['criterion_name']} must be between 0 and {rubric['maximum_marks']}.",
+                    "error"
+                )
+                return redirect(
+                    url_for("evaluate_student", booking_id=booking_id)
+                )
+
+            connection.execute(
+                """
+                INSERT INTO evaluation_scores
+                    (booking_id, rubric_id, marks_obtained, remarks)
+                VALUES (?, ?, ?, ?)
+                ON CONFLICT(booking_id, rubric_id)
+                DO UPDATE SET
+                    marks_obtained = excluded.marks_obtained,
+                    remarks = excluded.remarks,
+                    evaluated_at = CURRENT_TIMESTAMP
+                """,
+                (booking_id, rubric["rubric_id"], marks, remarks)
+            )
+
+        connection.commit()
+        connection.close()
+
+        flash("Student evaluation saved successfully!", "success")
+        return redirect(
+            url_for("examiner_slot_students", slot_id=booking["slot_id"])
+        )
+
+    # Retrieve previously saved evaluation scores
+    existing_scores = connection.execute(
+        """
+        SELECT *
+        FROM evaluation_scores
+        WHERE booking_id = ?
+        """,
+        (booking_id,)
+    ).fetchall()
+
+    scores = {
+        score["rubric_id"]: score
+        for score in existing_scores
+    }
+
+    connection.close()
+
+    return render_template(
+        "evaluate_student.html",
+        booking=booking,
+        rubrics=rubrics,
+        scores=scores
+    )
 
 if __name__ == "__main__":
     initialize_database()

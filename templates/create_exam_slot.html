@@ -1,0 +1,60 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Create Examination Slot</title>
+</head>
+<body>
+
+    <h1>Create Examination Slot</h1>
+
+    {% if examinations %}
+    <form method="POST">
+
+        <label>Examination:</label>
+        <select name="examination_id" required>
+            <option value="">Select Examination</option>
+            {% for exam in examinations %}
+            <option value="{{ exam.exam_id }}">
+                {{ exam.course_code }} - {{ exam.exam_name }}
+            </option>
+            {% endfor %}
+        </select>
+
+        <br><br>
+
+        <label>Slot Date:</label>
+        <input type="date" name="slot_date" required>
+
+        <br><br>
+
+        <label>Start Time:</label>
+        <input type="time" name="start_time" required>
+
+        <br><br>
+
+        <label>End Time:</label>
+        <input type="time" name="end_time" required>
+
+        <br><br>
+
+        <label>Maximum Student Capacity:</label>
+        <input type="number"
+               name="maximum_student_capacity"
+               min="1"
+               required>
+
+        <br><br>
+
+        <button type="submit">Create Slot</button>
+
+    </form>
+    {% else %}
+        <p>No examinations are currently open for slot creation.</p>
+    {% endif %}
+
+    <br>
+    <a href="{{ url_for('examiner_slots') }}">Back to My Slots</a>
+
+</body>
+</html>

@@ -1,19 +1,61 @@
 
 <!DOCTYPE html>
-<html lang="en">
+<html>
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Examiner Dashboard | EMP</title>
+    <title>Examiner Dashboard</title>
 </head>
 <body>
 
-    <h1>Examination Management Portal</h1>
-    <h2>Examiner Dashboard</h2>
+    <h1>Examiner Dashboard</h1>
 
-    <p>Welcome, {{ session.get('name') }}!</p>
+    <h2>Welcome, {{ examiner.name }}!</h2>
 
-    <p>You are logged in as an approved examiner.</p>
+    <h3>My Profile</h3>
+    <p><strong>Name:</strong> {{ examiner.name }}</p>
+    <p><strong>Email:</strong> {{ examiner.email }}</p>
+    <p><strong>Department:</strong> {{ examiner.department }}</p>
+    <p><strong>Contact:</strong> {{ examiner.contact_details }}</p>
+
+    <hr>
+
+    <h2>Dashboard Statistics</h2>
+
+    <ul>
+        <li>Total Assigned Examinations: {{ statistics.total_examinations }}</li>
+        <li>Total Examination Slots: {{ statistics.total_slots }}</li>
+        <li>Students Booked: {{ statistics.total_students }}</li>
+        <li>Pending Evaluations: {{ statistics.pending_evaluations }}</li>
+    </ul>
+
+    <hr>
+
+    <h2>My Assigned Examinations</h2>
+    <br>
+<a href="{{ url_for('examiner_slots') }}">Manage My Examination Slots</a>
+
+    {% if examinations %}
+        <table *border*="1" cellpadding="10">
+            <tr>
+                <th>Examination ID</th>
+                <th>Examination Name</th>
+                <th>Examination Type</th>
+                <th>Course Code</th>
+                <th>Course Name</th>
+            </tr>
+
+            {% for exam in examinations %}
+            <tr>
+                <td>{{ exam.exam_id }}</td>
+                <td>{{ exam.exam_name }}</td>
+                <td>{{ exam.exam_type }}</td>
+                <td>{{ exam.course_code }}</td>
+                <td>{{ exam.course_name }}</td>
+            </tr>
+            {% endfor %}
+        </table>
+    {% else %}
+        <p>No examinations have been assigned to you yet.</p>
+    {% endif %}
 
     <br>
 

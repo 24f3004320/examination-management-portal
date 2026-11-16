@@ -1,0 +1,71 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Evaluate Student</title>
+</head>
+<body>
+
+    <h1>Student Evaluation</h1>
+
+    <h3>Student Details</h3>
+    <p><strong>Student Name:</strong> {{ booking.student_name }}</p>
+    <p><strong>Student ID:</strong> {{ booking.student_id }}</p>
+    <p><strong>Examination:</strong> {{ booking.exam_name }}</p>
+    <p><strong>Examination Date:</strong> {{ booking.slot_date }}</p>
+    <p><strong>Booking ID:</strong> {{ booking.booking_id }}</p>
+
+    <hr>
+
+    <h2>Examination Rubrics</h2>
+
+    <form method="POST">
+
+        {% for rubric in rubrics %}
+
+        <h3>{{ rubric.criterion_name }}</h3>
+
+        <p>{{ rubric.description }}</p>
+
+        <p>
+            Maximum Marks: {{ rubric.maximum_marks }}
+        </p>
+
+        <label>Marks Obtained:</label>
+
+        <input
+            type="number"
+            name="marks_{{ rubric.rubric_id }}"
+            min="0"
+            max="{{ rubric.maximum_marks }}"
+            step="0.01"
+            value="{{ scores[rubric.rubric_id].marks_obtained if rubric.rubric_id in scores else '' }}"
+            required
+        >
+
+        <br><br>
+
+        <label>Remarks:</label>
+
+        <textarea
+            name="remarks_{{ rubric.rubric_id }}"
+            rows="3"
+            cols="40"
+        >{{ scores[rubric.rubric_id].remarks if rubric.rubric_id in scores else '' }}</textarea>
+
+        <hr>
+
+        {% endfor %}
+
+        <button type="submit">Submit Evaluation</button>
+
+    </form>
+
+    <br>
+
+    <a href="{{ url_for('examiner_slot_students', slot_id=booking.slot_id) }}">
+        Back to Booked Students
+    </a>
+
+</body>
+</html>
