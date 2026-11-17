@@ -3,13 +3,14 @@
 <html>
 <head>
     <title>Examiner Dashboard</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
 
     <h1>Examiner Dashboard</h1>
 
     <h2>Welcome, {{ examiner.name }}!</h2>
-
+    <div class="profile-section">
     <h3>My Profile</h3>
     <p>
     <a href="{{ url_for('examiner_profile') }}">
@@ -21,25 +22,53 @@
     <p><strong>Department:</strong> {{ examiner.department }}</p>
     <p><strong>Contact:</strong> {{ examiner.contact_details }}</p>
 
-    <hr>
+    </div>
 
+    <hr>
+    
+<div class="dashboard-section">
     <h2>Dashboard Statistics</h2>
 
-    <ul>
-        <li>Total Assigned Examinations: {{ statistics.total_examinations }}</li>
-        <li>Total Examination Slots: {{ statistics.total_slots }}</li>
-        <li>Students Booked: {{ statistics.total_students }}</li>
-        <li>Pending Evaluations: {{ statistics.pending_evaluations }}</li>
-    </ul>
+    <div class="stats-grid">
 
-    <hr>
+        <div class="stat-card">
+            <h3>Assigned Examinations</h3>
+            <p>{{ statistics.total_examinations }}</p>
+        </div>
 
-    <h2>My Assigned Examinations</h2>
-    <br>
-<a href="{{ url_for('examiner_slots') }}">Manage My Examination Slots</a>
+        <div class="stat-card">
+            <h3>Examination Slots</h3>
+            <p>{{ statistics.total_slots }}</p>
+        </div>
+
+        <div class="stat-card">
+            <h3>Students Booked</h3>
+            <p>{{ statistics.total_students }}</p>
+        </div>
+
+        <div class="stat-card">
+            <h3>Pending Evaluations</h3>
+            <p>{{ statistics.pending_evaluations }}</p>
+        </div>
+
+    </div>
+</div>
+
+
+    <div class="dashboard-section">
+
+    <div class="section-heading">
+        <h2>My Assigned Examinations</h2>
+
+        <a class="action-button"
+           href="{{ url_for('examiner_slots') }}">
+            Manage My Examination Slots
+        </a>
+    </div>
 
     {% if examinations %}
-        <table *border*="1" cellpadding="10">
+    <div class="table-container">
+        <table>
             <tr>
                 <th>Examination ID</th>
                 <th>Examination Name</th>
@@ -58,10 +87,11 @@
             </tr>
             {% endfor %}
         </table>
+    </div>
     {% else %}
         <p>No examinations have been assigned to you yet.</p>
     {% endif %}
-
+    </div>
     <br>
 
     <a href="{{ url_for('logout') }}">Logout</a>

@@ -4,8 +4,12 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+
     <title>Admin Dashboard | EMP</title>
 </head>
+
 <body>
 
     <h1>Examination Management Portal</h1>
@@ -13,115 +17,193 @@
 
     <p>Welcome, {{ session.get('name') }}!</p>
 
+    <!-- Flash Messages -->
     {% with messages = get_flashed_messages(with_categories=true) %}
         {% for category, message in messages %}
-            <p>{{ message }}</p>
+            <p class="flash-message">{{ message }}</p>
         {% endfor %}
     {% endwith %}
-    <li><a href="{{ url_for('admin_records') }}">Manage All Records</a></li>
-<li><a href="{{ url_for('admin_slots') }}">View Examination Slots</a></li>
-<li><a href="{{ url_for('admin_bookings') }}">Manage Bookings</a></li>
 
-    <hr>
 
-    <h3>Dashboard Overview</h3>
+    <!-- Quick Links -->
+    <div class="dashboard-section">
 
-<h3>Management</h3>
+        <h2>Quick Access</h2>
 
-<ul>
-    <li>
-        <a href="{{ url_for('courses') }}">Manage Courses</a>
-    </li>
+        <div class="management-grid">
 
-    <li>
-        <a href="{{ url_for('examinations') }}">Manage Examinations</a>
-    </li>
+            <div class="management-card">
+                <a href="{{ url_for('admin_records') }}">
+                    Manage All Records
+                </a>
+            </div>
 
-    <li>
-        <a href="{{ url_for('examiner_management') }}">Manage Examiners</a>
-    </li>
-    <li>
-    <a href="{{ url_for('examination_timelines') }}">
-        Manage Examination Timelines
-    </a>
-</li>
-</ul>
+            <div class="management-card">
+                <a href="{{ url_for('admin_slots') }}">
+                    View Examination Slots
+                </a>
+            </div>
 
-    <table border="1" cellpadding="15">
-        <tr>
-            <th>Total Courses</th>
-            <th>Total Examinations</th>
-            <th>Total Examiners</th>
-        </tr>
+            <div class="management-card">
+                <a href="{{ url_for('admin_bookings') }}">
+                    Manage Bookings
+                </a>
+            </div>
 
-        <tr>
-            <td>{{ statistics.total_courses }}</td>
-            <td>{{ statistics.total_examinations }}</td>
-            <td>{{ statistics.total_examiners }}</td>
-        </tr>
+        </div>
 
-        <tr>
-            <th>Total Students</th>
-            <th>Total Examination Slots</th>
-            <th>Total Bookings</th>
-        </tr>
+    </div>
 
-        <tr>
-            <td>{{ statistics.total_students }}</td>
-            <td>{{ statistics.total_slots }}</td>
-            <td>{{ statistics.total_bookings }}</td>
-        </tr>
-    </table>
 
-    <hr>
+    <!-- Dashboard Statistics -->
+    <div class="dashboard-section">
 
-    <h3>Pending Examiner Registrations</h3>
+        <h2>Dashboard Overview</h2>
 
-    {% if pending_examiners %}
+        <div class="stats-grid">
 
-        <table border="1" cellpadding="10">
-            <thead>
-                <tr>
-                    <th>Name</th>
-                    <th>Email</th>
-                    <th>Department</th>
-                    <th>Contact Details</th>
-                    <th>Action</th>
-                </tr>
-            </thead>
+            <div class="stat-card">
+                <h3>Total Courses</h3>
+                <p>{{ statistics.total_courses }}</p>
+            </div>
 
-            <tbody>
-                {% for examiner in pending_examiners %}
-                    <tr>
-                        <td>{{ examiner.name }}</td>
-                        <td>{{ examiner.email }}</td>
-                        <td>{{ examiner.department }}</td>
-                        <td>{{ examiner.contact_details }}</td>
+            <div class="stat-card">
+                <h3>Total Examinations</h3>
+                <p>{{ statistics.total_examinations }}</p>
+            </div>
 
-                        <td>
-                            <form method="POST"
-                                  action="{{ url_for('examiner_approval', examiner_id=examiner.user_id, action='approve') }}">
-                                <button type="submit">Approve</button>
-                            </form>
+            <div class="stat-card">
+                <h3>Total Examiners</h3>
+                <p>{{ statistics.total_examiners }}</p>
+            </div>
 
-                            <form method="POST"
-                                  action="{{ url_for('examiner_approval', examiner_id=examiner.user_id, action='reject') }}">
-                                <button type="submit">Reject</button>
-                            </form>
-                        </td>
-                    </tr>
-                {% endfor %}
-            </tbody>
-        </table>
+            <div class="stat-card">
+                <h3>Total Students</h3>
+                <p>{{ statistics.total_students }}</p>
+            </div>
 
-    {% else %}
+            <div class="stat-card">
+                <h3>Total Examination Slots</h3>
+                <p>{{ statistics.total_slots }}</p>
+            </div>
 
-        <p>No pending examiner registrations.</p>
+            <div class="stat-card">
+                <h3>Total Bookings</h3>
+                <p>{{ statistics.total_bookings }}</p>
+            </div>
 
-    {% endif %}
+        </div>
 
-    <br>
-    <a href="{{ url_for('logout') }}">Logout</a>
+    </div>
+
+
+    <!-- Management -->
+    <div class="dashboard-section">
+
+        <h2>Management</h2>
+
+        <div class="management-grid">
+
+            <div class="management-card">
+                <a href="{{ url_for('courses') }}">
+                    Manage Courses
+                </a>
+            </div>
+
+            <div class="management-card">
+                <a href="{{ url_for('examinations') }}">
+                    Manage Examinations
+                </a>
+            </div>
+
+            <div class="management-card">
+                <a href="{{ url_for('examiner_management') }}">
+                    Manage Examiners
+                </a>
+            </div>
+
+            <div class="management-card">
+                <a href="{{ url_for('examination_timelines') }}">
+                    Manage Examination Timelines
+                </a>
+            </div>
+
+        </div>
+
+    </div>
+
+
+    <!-- Pending Examiner Registrations -->
+    <div class="dashboard-section">
+
+        <h2>Pending Examiner Registrations</h2>
+
+        {% if pending_examiners %}
+
+            <div class="table-container">
+
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Name</th>
+                            <th>Email</th>
+                            <th>Department</th>
+                            <th>Contact Details</th>
+                            <th>Action</th>
+                        </tr>
+                    </thead>
+
+                    <tbody>
+
+                        {% for examiner in pending_examiners %}
+
+                            <tr>
+                                <td>{{ examiner.name }}</td>
+                                <td>{{ examiner.email }}</td>
+                                <td>{{ examiner.department }}</td>
+                                <td>{{ examiner.contact_details }}</td>
+
+                                <td>
+                                    <form method="POST"
+                                          action="{{ url_for('examiner_approval', examiner_id=examiner.user_id, action='approve') }}">
+
+                                        <button type="submit">
+                                            Approve
+                                        </button>
+
+                                    </form>
+
+                                    <form method="POST"
+                                          action="{{ url_for('examiner_approval', examiner_id=examiner.user_id, action='reject') }}">
+
+                                        <button type="submit">
+                                            Reject
+                                        </button>
+
+                                    </form>
+                                </td>
+                            </tr>
+
+                        {% endfor %}
+
+                    </tbody>
+                </table>
+
+            </div>
+
+        {% else %}
+
+            <p>No pending examiner registrations.</p>
+
+        {% endif %}
+
+    </div>
+
+
+    <!-- Logout -->
+    <p>
+        <a href="{{ url_for('logout') }}">Logout</a>
+    </p>
 
 </body>
 </html>

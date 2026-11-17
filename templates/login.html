@@ -4,9 +4,11 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
     <title>Login | Examination Management Portal</title>
 </head>
 <body>
+    <div class="login-container">
 
     <h1>Examination Management Portal</h1>
     <h2>Login</h2>
@@ -40,6 +42,6 @@
     <p>Want to register as an examiner?
         <a href="{{ url_for('examiner_register') }}">Examiner Register</a>
     </p>
-
+</div>
 </body>
 </html>

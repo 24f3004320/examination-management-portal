@@ -1,170 +1,261 @@
 
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+
     <title>Student Dashboard | EMP</title>
 </head>
+
 <body>
 
     <h1>Examination Management Portal</h1>
     <h2>Student Dashboard</h2>
 
-    <p>Welcome, {{ student.name }}!</p>
+    <h3>Welcome, {{ student.name }}!</h3>
 
-    <p>
-    <a href="{{ url_for('student_history') }}">Booking History & Results</a>
-    |
-    <a href="{{ url_for('student_profile') }}">My Profile</a>
-    </p>
 
+    <!-- Student Quick Links -->
+    <div class="dashboard-section">
+
+        <h2>My Account</h2>
+
+        <div class="management-grid">
+
+            <div class="management-card">
+                <a href="{{ url_for('student_history') }}">
+                    Booking History & Results
+                </a>
+            </div>
+
+            <div class="management-card">
+                <a href="{{ url_for('student_profile') }}">
+                    My Profile
+                </a>
+            </div>
+
+        </div>
+
+    </div>
+
+
+    <!-- Flash Messages -->
     {% with messages = get_flashed_messages(with_categories=true) %}
         {% for category, message in messages %}
-            <p><strong>{{ message }}</strong></p>
+            <p class="flash-message">
+                <strong>{{ message }}</strong>
+            </p>
         {% endfor %}
     {% endwith %}
 
-    <hr>
 
-    <h2>Available Examination Slots</h2>
+    <!-- Available Examination Slots -->
+    <div class="dashboard-section">
 
-<form method="GET" action="{{ url_for('student_dashboard') }}">
+        <h2>Available Examination Slots</h2>
 
-    <input
-        type="text"
-        name="q"
-        placeholder="Search examination or course..."
-        value="{{ search_term }}"
-    >
+        <!-- Search and Filters -->
+        <form method="GET"
+              action="{{ url_for('student_dashboard') }}"
+              class="filter-form">
 
-    <select name="exam_type">
-        <option value="">All Examination Types</option>
+            <input
+                type="text"
+                name="q"
+                placeholder="Search examination or course..."
+                value="{{ search_term }}"
+            >
 
-        <option value="Midterm"
-            {% if exam_type_filter == "Midterm" %}selected{% endif %}>
-            Midterm
-        </option>
+            <select name="exam_type">
 
-        <option value="Viva"
-            {% if exam_type_filter == "Viva" %}selected{% endif %}>
-            Viva
-        </option>
+                <option value="">All Examination Types</option>
 
-        <option value="Practical"
-            {% if exam_type_filter == "Practical" %}selected{% endif %}>
-            Practical
-        </option>
+                <option value="Midterm"
+                    {% if exam_type_filter == "Midterm" %}selected{% endif %}>
+                    Midterm
+                </option>
 
-        <option value="Project"
-            {% if exam_type_filter == "Project" %}selected{% endif %}>
-            Project
-        </option>
+                <option value="Viva"
+                    {% if exam_type_filter == "Viva" %}selected{% endif %}>
+                    Viva
+                </option>
 
-        <option value="Assessment"
-            {% if exam_type_filter == "Assessment" %}selected{% endif %}>
-            Assessment
-        </option>
-    </select>
+                <option value="Practical"
+                    {% if exam_type_filter == "Practical" %}selected{% endif %}>
+                    Practical
+                </option>
 
-    <input
-        type="date"
-        name="exam_date"
-        value="{{ date_filter }}"
-    >
+                <option value="Project"
+                    {% if exam_type_filter == "Project" %}selected{% endif %}>
+                    Project
+                </option>
 
-    <button type="submit">Search / Filter</button>
+                <option value="Assessment"
+                    {% if exam_type_filter == "Assessment" %}selected{% endif %}>
+                    Assessment
+                </option>
 
-    <a href="{{ url_for('student_dashboard') }}">Clear Filters</a>
+            </select>
 
-</form>
+            <input
+                type="date"
+                name="exam_date"
+                value="{{ date_filter }}"
+            >
+
+            <button type="submit">Search / Filter</button>
+
+            <a href="{{ url_for('student_dashboard') }}">
+                Clear Filters
+            </a>
+
+        </form>
 
 
-    <br>
+        <!-- Available Slots Table -->
+        <div class="table-container">
 
-    <table border="1" cellpadding="10">
-        <tr>
-            <th>Examination</th>
-            <th>Course</th>
-            <th>Exam Type</th>
-            <th>Date</th>
-            <th>Time</th>
-            <th>Examiner</th>
-            <th>Available Seats</th>
-            <th>Action</th>
-        </tr>
+            <table>
 
-        {% for slot in available_slots %}
-        <tr>
-            <td>{{ slot.exam_name }}</td>
-            <td>{{ slot.course_code }}</td>
-            <td>{{ slot.exam_type }}</td>
-            <td>{{ slot.slot_date }}</td>
-            <td>{{ slot.start_time }} - {{ slot.end_time }}</td>
-            <td>{{ slot.examiner_name }}</td>
-            <td>{{ slot.available_seats }}</td>
-            <td>
-                <form method="POST"
-      action="{{ url_for('book_exam_slot', slot_id=slot.slot_id) }}">
-    <button type="submit">Book Slot</button>
-</form>
-            </td>
-        </tr>
-        {% else %}
-        <tr>
-            <td colspan="8">
-                No examination slots are currently available.
-            </td>
-        </tr>
-        {% endfor %}
-    </table>
+                <thead>
+                    <tr>
+                        <th>Examination</th>
+                        <th>Course</th>
+                        <th>Exam Type</th>
+                        <th>Date</th>
+                        <th>Time</th>
+                        <th>Examiner</th>
+                        <th>Available Seats</th>
+                        <th>Action</th>
+                    </tr>
+                </thead>
 
-    <hr>
+                <tbody>
 
-    <h2>Upcoming Examinations</h2>
+                    {% for slot in available_slots %}
 
-    <table border="1" cellpadding="10">
-        <tr>
-            <th>Booking ID</th>
-            <th>Examination</th>
-            <th>Course</th>
-            <th>Date</th>
-            <th>Time</th>
-            <th>Examiner</th>
-            <th>Status</th>
-            <th>Action</th>
-        </tr>
+                        <tr>
+                            <td>{{ slot.exam_name }}</td>
+                            <td>{{ slot.course_code }}</td>
+                            <td>{{ slot.exam_type }}</td>
+                            <td>{{ slot.slot_date }}</td>
+                            <td>{{ slot.start_time }} - {{ slot.end_time }}</td>
+                            <td>{{ slot.examiner_name }}</td>
+                            <td>{{ slot.available_seats }}</td>
 
-        {% for booking in upcoming_bookings %}
-        <tr>
-            <td>{{ booking.booking_id }}</td>
-            <td>{{ booking.exam_name }}</td>
-            <td>{{ booking.course_code }}</td>
-            <td>{{ booking.slot_date }}</td>
-            <td>{{ booking.start_time }} - {{ booking.end_time }}</td>
-            <td>{{ booking.examiner_name }}</td>
-            <td>{{ booking.status }}</td>
-            <td>
-        {% if today <= booking.booking_end_date %}
-            <form method="POST"
-              action="{{ url_for('cancel_booking', booking_id=booking.booking_id) }}"
-              onsubmit="return confirm('Are you sure you want to cancel this booking?');">
-            <button type="submit">Cancel Booking</button>
-            </form>
-        {% else %}
-            Cancellation Closed
-            {% endif %}
-</td>
-        </tr>
-        {% else %}
-        <tr>
-            <td colspan=8">You have no upcoming examinations.</td>
-        </tr>
-        {% endfor %}
-    </table>
+                            <td>
+                                <form method="POST"
+                                      action="{{ url_for('book_exam_slot', slot_id=slot.slot_id) }}">
 
-    <hr>
+                                    <button type="submit">
+                                        Book Slot
+                                    </button>
 
+                                </form>
+                            </td>
+                        </tr>
+
+                    {% else %}
+
+                        <tr>
+                            <td colspan="8">
+                                No examination slots are currently available.
+                            </td>
+                        </tr>
+
+                    {% endfor %}
+
+                </tbody>
+
+            </table>
+
+        </div>
+
+    </div>
+
+
+    <!-- Upcoming Examinations -->
+    <div class="dashboard-section">
+
+        <h2>Upcoming Examinations</h2>
+
+        <div class="table-container">
+
+            <table>
+
+                <thead>
+                    <tr>
+                        <th>Booking ID</th>
+                        <th>Examination</th>
+                        <th>Course</th>
+                        <th>Date</th>
+                        <th>Time</th>
+                        <th>Examiner</th>
+                        <th>Status</th>
+                        <th>Action</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+
+                    {% for booking in upcoming_bookings %}
+
+                        <tr>
+                            <td>{{ booking.booking_id }}</td>
+                            <td>{{ booking.exam_name }}</td>
+                            <td>{{ booking.course_code }}</td>
+                            <td>{{ booking.slot_date }}</td>
+                            <td>{{ booking.start_time }} - {{ booking.end_time }}</td>
+                            <td>{{ booking.examiner_name }}</td>
+                            <td>{{ booking.status }}</td>
+
+                            <td>
+
+                                {% if today <= booking.booking_end_date %}
+
+                                    <form method="POST"
+                                          action="{{ url_for('cancel_booking', booking_id=booking.booking_id) }}"
+                                          onsubmit="return confirm('Are you sure you want to cancel this booking?');">
+
+                                        <button type="submit">
+                                            Cancel Booking
+                                        </button>
+
+                                    </form>
+
+                                {% else %}
+
+                                    Cancellation Closed
+
+                                {% endif %}
+
+                            </td>
+                        </tr>
+
+                    {% else %}
+
+                        <tr>
+                            <td colspan="8">
+                                You have no upcoming examinations.
+                            </td>
+                        </tr>
+
+                    {% endfor %}
+
+                </tbody>
+
+            </table>
+
+        </div>
+
+    </div>
+
+
+    <!-- Logout -->
     <p>
         <a href="{{ url_for('logout') }}">Logout</a>
     </p>
