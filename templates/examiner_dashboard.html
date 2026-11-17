@@ -11,6 +11,11 @@
     <h2>Welcome, {{ examiner.name }}!</h2>
 
     <h3>My Profile</h3>
+    <p>
+    <a href="{{ url_for('examiner_profile') }}">
+        Edit My Profile
+    </a>
+    </p>
     <p><strong>Name:</strong> {{ examiner.name }}</p>
     <p><strong>Email:</strong> {{ examiner.email }}</p>
     <p><strong>Department:</strong> {{ examiner.department }}</p>

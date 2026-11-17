@@ -1,0 +1,79 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+    <title>My Examiner Profile</title>
+</head>
+<body>
+
+    <h1>Examination Management Portal</h1>
+    <h2>My Examiner Profile</h2>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+            {% for category, message in messages %}
+                <p style="color: {% if category == 'error' %}red{% else %}green{% endif %}; font-weight: bold;">
+                    {{ message }}
+                </p>
+            {% endfor %}
+        {% endif %}
+    {% endwith %}
+
+    <form method="POST">
+
+        <label>Name:</label><br>
+        <input
+            type="text"
+            name="name"
+            value="{{ examiner.name }}"
+            required
+        >
+
+        <br><br>
+
+        <label>Email:</label><br>
+        <input
+            type="email"
+            name="email"
+            value="{{ examiner.email }}"
+            required
+        >
+
+        <br><br>
+
+        <label>Department:</label><br>
+        <input
+            type="text"
+            name="department"
+            value="{{ examiner.department or '' }}"
+            required
+        >
+
+        <br><br>
+
+        <label>Contact Details:</label><br>
+        <input
+            type="text"
+            name="contact_details"
+            value="{{ examiner.contact_details or '' }}"
+        >
+
+        <br><br>
+
+        <p>
+            <strong>Approval Status:</strong>
+            {{ examiner.status }}
+        </p>
+
+        <button type="submit">Update Profile</button>
+
+    </form>
+
+    <br>
+
+    <a href="{{ url_for('examiner_dashboard') }}">
+        Back to Examiner Dashboard
+    </a>
+
+</body>
+</html>

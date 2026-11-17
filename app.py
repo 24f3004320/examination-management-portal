@@ -459,6 +459,102 @@ def examiner_dashboard():
     )
 
 
+# ==========================================
+# EXAMINER PROFILE UPDATE
+# ==========================================
+
+@app.route("/examiner/profile", methods=["GET", "POST"])
+@role_required("examiner")
+def examiner_profile():
+
+    examiner_id = session["user_id"]
+    connection = get_db_connection()
+
+    examiner = connection.execute(
+        """
+        SELECT
+            u.user_id,
+            u.name,
+            u.email,
+            ep.department,
+            ep.contact_details,
+            ep.status
+        FROM users u
+        JOIN examiner_profiles ep
+            ON u.user_id = ep.examiner_id
+        WHERE u.user_id = ?
+          AND u.role = 'examiner'
+        """,
+        (examiner_id,)
+    ).fetchone()
+
+    if examiner is None:
+        connection.close()
+        flash("Examiner profile not found.", "error")
+        return redirect(url_for("logout"))
+
+    if request.method == "POST":
+
+        name = request.form.get("name", "").strip()
+        email = request.form.get("email", "").strip().lower()
+        department = request.form.get("department", "").strip()
+        contact_details = request.form.get("contact_details", "").strip()
+
+        if not name or not email or not department:
+            connection.close()
+            flash(
+                "Name, email and department are required.",
+                "error"
+            )
+            return redirect(url_for("examiner_profile"))
+
+        if "@" not in email or "." not in email.split("@")[-1]:
+            connection.close()
+            flash("Please enter a valid email address.", "error")
+            return redirect(url_for("examiner_profile"))
+
+        try:
+            connection.execute(
+                """
+                UPDATE users
+                SET name = ?, email = ?
+                WHERE user_id = ? AND role = 'examiner'
+                """,
+                (name, email, examiner_id)
+            )
+
+            connection.execute(
+                """
+                UPDATE examiner_profiles
+                SET department = ?, contact_details = ?
+                WHERE examiner_id = ?
+                """,
+                (department, contact_details, examiner_id)
+            )
+
+            connection.commit()
+
+            session["name"] = name
+
+            flash("Examiner profile updated successfully!", "success")
+            return redirect(url_for("examiner_profile"))
+
+        except sqlite3.IntegrityError:
+            connection.rollback()
+            flash("This email address is already registered.", "error")
+
+        except Exception:
+            connection.rollback()
+            app.logger.exception("Examiner profile update failed.")
+            flash("Unable to update profile. Please try again.", "error")
+
+    connection.close()
+
+    return render_template(
+        "examiner_profile.html",
+        examiner=examiner
+    )
+
 
 @app.route("/student/dashboard")
 @role_required("student")
