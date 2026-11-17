@@ -1,0 +1,64 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Booking History | EMP</title>
+</head>
+<body>
+
+    <h1>Examination Booking History</h1>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% for category, message in messages %}
+            <p><strong>{{ message }}</strong></p>
+        {% endfor %}
+    {% endwith %}
+
+    <table border="1" cellpadding="10">
+        <tr>
+            <th>Booking ID</th>
+            <th>Examination</th>
+            <th>Course</th>
+            <th>Date</th>
+            <th>Time</th>
+            <th>Examiner</th>
+            <th>Status</th>
+            <th>Evaluation Feedback</th>
+        </tr>
+
+        {% for item in history %}
+        <tr>
+            <td>{{ item.booking_id }}</td>
+            <td>{{ item.exam_name }}</td>
+            <td>{{ item.course_code }}</td>
+            <td>{{ item.slot_date }}</td>
+            <td>{{ item.start_time }} - {{ item.end_time }}</td>
+            <td>{{ item.examiner_name }}</td>
+            <td>{{ item.status }}</td>
+            <td>
+                {% if item.criterion_name %}
+                    <strong>{{ item.criterion_name }}</strong><br>
+                    Marks: {{ item.marks_obtained }} / {{ item.maximum_marks }}<br>
+                    Remarks: {{ item.remarks or "No remarks provided" }}
+                {% else %}
+                    {% if item.status == "Cancelled" %}
+                        Booking cancelled
+                    {% else %}
+                        Evaluation not available yet
+                    {% endif %}
+                {% endif %}
+            </td>
+        </tr>
+        {% else %}
+        <tr>
+            <td colspan="8">You have no examination booking history.</td>
+        </tr>
+        {% endfor %}
+    </table>
+
+    <br>
+    <a href="{{ url_for('student_dashboard') }}">Back to Dashboard</a>
+
+</body>
+</html>

@@ -459,11 +459,484 @@ def examiner_dashboard():
     )
 
 
+
 @app.route("/student/dashboard")
 @role_required("student")
 def student_dashboard():
-    return render_template("student_dashboard.html")
 
+    student_id = session["user_id"]
+    today = date.today().isoformat()
+    search_term = request.args.get("q", "").strip()
+    exam_type_filter = request.args.get("exam_type", "").strip()
+    date_filter = request.args.get("exam_date", "").strip()
+
+    connection = get_db_connection()
+
+    # Student profile
+    student = connection.execute(
+        """
+        SELECT user_id, name, email
+        FROM users
+        WHERE user_id = ? AND role = 'student'
+        """,
+        (student_id,)
+    ).fetchone()
+
+    # Available examination slots during the booking period
+    available_slots = connection.execute(
+        """
+        SELECT
+            s.slot_id,
+            s.slot_date,
+            s.start_time,
+            s.end_time,
+            s.maximum_student_capacity,
+            s.available_seats,
+            e.exam_id,
+            e.exam_name,
+            e.exam_type,
+            c.course_code,
+            c.course_name,
+            u.name AS examiner_name,
+            t.booking_start_date,
+            t.booking_end_date
+        FROM exam_slots s
+        JOIN examinations e ON s.examination_id = e.exam_id
+        JOIN courses c ON e.course_id = c.course_id
+        JOIN users u ON s.examiner_id = u.user_id
+        JOIN examination_timelines t
+            ON t.examination_id = e.exam_id
+        WHERE e.status = 'Active'
+          AND c.status = 'Active'
+          AND s.available_seats > 0
+          AND s.status = 'Available'
+          AND t.booking_open = 1
+          AND date(?) BETWEEN date(t.booking_start_date)
+                          AND date(t.booking_end_date)
+          AND date(s.slot_date) >= date(?)
+          AND (
+            e.exam_name LIKE ?
+            OR c.course_code LIKE ?
+            OR c.course_name LIKE ?
+        )
+AND (? = '' OR e.exam_type = ?)
+AND (? = '' OR date(s.slot_date) = date(?))
+        ORDER BY s.slot_date, s.start_time
+        """,
+        (
+    today,
+    today,
+    f"%{search_term}%",
+    f"%{search_term}%",
+    f"%{search_term}%",
+    exam_type_filter,
+    exam_type_filter,
+    date_filter,
+    date_filter
+)
+    ).fetchall()
+
+    # Student's upcoming confirmed bookings
+    upcoming_bookings = connection.execute(
+        """
+        SELECT
+            b.booking_id,
+            b.booking_date,
+            b.status,
+            s.slot_id,
+            s.slot_date,
+            s.start_time,
+            s.end_time,
+            e.exam_name,
+            c.course_code,
+            t.booking_end_date,
+            u.name AS examiner_name
+        FROM bookings b
+        JOIN exam_slots s ON b.slot_id = s.slot_id
+        JOIN examinations e ON s.examination_id = e.exam_id
+        JOIN courses c ON e.course_id = c.course_id
+        JOIN users u ON s.examiner_id = u.user_id
+        JOIN examination_timelines t
+            ON t.examination_id = s.examination_id
+        WHERE b.student_id = ?
+          AND b.status = 'Booked'
+          AND date(s.slot_date) >= date(?)
+        ORDER BY s.slot_date, s.start_time
+        """,
+        (student_id, today)
+    ).fetchall()
+
+    connection.close()
+
+    return render_template(
+        "student_dashboard.html",
+        student=student,
+        available_slots=available_slots,
+        upcoming_bookings=upcoming_bookings,
+        search_term=search_term,
+        today=today,
+        exam_type_filter=exam_type_filter,
+        date_filter=date_filter
+    )
+
+# ==========================================
+# STUDENT EXAMINATION SLOT BOOKING
+# ==========================================
+
+@app.route("/student/book-slot/<int:slot_id>", methods=["POST"])
+@role_required("student")
+def book_exam_slot(slot_id):
+
+    student_id = session["user_id"]
+    today = date.today().isoformat()
+
+    connection = get_db_connection()
+
+    try:
+        # Lock the database for this booking transaction
+        connection.execute("BEGIN IMMEDIATE")
+
+        slot = connection.execute(
+            """
+            SELECT
+                s.slot_id,
+                s.examination_id,
+                s.available_seats,
+                s.status,
+                s.slot_date,
+                e.exam_name,
+                e.status AS exam_status,
+                c.status AS course_status,
+                t.booking_start_date,
+                t.booking_end_date,
+                t.booking_open
+            FROM exam_slots s
+            JOIN examinations e ON s.examination_id = e.exam_id
+            JOIN courses c ON e.course_id = c.course_id
+            JOIN examination_timelines t
+                ON t.examination_id = e.exam_id
+            WHERE s.slot_id = ?
+            """,
+            (slot_id,)
+        ).fetchone()
+
+        if slot is None:
+            connection.rollback()
+            flash("Examination slot not found.", "error")
+            return redirect(url_for("student_dashboard"))
+
+        # Check examination and course status
+        if slot["exam_status"] != "Active" or slot["course_status"] != "Active":
+            connection.rollback()
+            flash("This examination is not currently active.", "error")
+            return redirect(url_for("student_dashboard"))
+
+        # Check booking period
+        if (
+            slot["booking_open"] != 1
+            or not slot["booking_start_date"]
+            or not slot["booking_end_date"]
+            or not (
+                slot["booking_start_date"] <= today
+                <= slot["booking_end_date"]
+            )
+        ):
+            connection.rollback()
+            flash("The booking period for this examination is closed.", "error")
+            return redirect(url_for("student_dashboard"))
+
+        # Do not allow booking past examination dates
+        if slot["slot_date"] < today:
+            connection.rollback()
+            flash("This examination date has already passed.", "error")
+            return redirect(url_for("student_dashboard"))
+
+        # Check slot capacity
+        if slot["available_seats"] <= 0 or slot["status"] != "Available":
+            connection.rollback()
+            flash("This examination slot is already full.", "error")
+            return redirect(url_for("student_dashboard"))
+
+        # Prevent duplicate active bookings for the same examination
+        existing_booking = connection.execute(
+            """
+            SELECT b.booking_id
+            FROM bookings b
+            JOIN exam_slots existing_slot
+                ON b.slot_id = existing_slot.slot_id
+            WHERE b.student_id = ?
+              AND existing_slot.examination_id = ?
+              AND b.status = 'Booked'
+            """,
+            (student_id, slot["examination_id"])
+        ).fetchone()
+
+        if existing_booking:
+            connection.rollback()
+            flash(
+                "You already have a booking for this examination.",
+                "error"
+            )
+            return redirect(url_for("student_dashboard"))
+
+        # Create booking
+        connection.execute(
+            """
+            INSERT INTO bookings (student_id, slot_id, status)
+            VALUES (?, ?, 'Booked')
+            """,
+            (student_id, slot_id)
+        )
+
+        # Reduce available seats
+        remaining_seats = slot["available_seats"] - 1
+
+        new_status = "Full" if remaining_seats == 0 else "Available"
+
+        connection.execute(
+            """
+            UPDATE exam_slots
+            SET available_seats = ?,
+                status = ?
+            WHERE slot_id = ?
+            """,
+            (remaining_seats, new_status, slot_id)
+        )
+
+        connection.commit()
+
+        flash(
+            f"Successfully booked your slot for {slot['exam_name']}!",
+            "success"
+        )
+
+    except sqlite3.IntegrityError:
+        connection.rollback()
+        flash("Unable to create this booking. Please try again.", "error")
+
+    except Exception:
+        connection.rollback()
+        app.logger.exception("Error while booking examination slot.")
+        flash("Something went wrong while booking. Please try again.", "error")
+
+    finally:
+        connection.close()
+
+    return redirect(url_for("student_dashboard"))
+
+
+# ==========================================
+# CANCEL STUDENT EXAMINATION BOOKING
+# ==========================================
+
+@app.route("/student/cancel-booking/<int:booking_id>", methods=["POST"])
+@role_required("student")
+def cancel_booking(booking_id):
+
+    student_id = session["user_id"]
+    today = date.today().isoformat()
+
+    connection = get_db_connection()
+
+    try:
+        connection.execute("BEGIN IMMEDIATE")
+
+        booking = connection.execute(
+            """
+            SELECT
+                b.booking_id,
+                b.status,
+                s.slot_id,
+                s.available_seats,
+                s.maximum_student_capacity,
+                t.booking_end_date
+            FROM bookings b
+            JOIN exam_slots s ON b.slot_id = s.slot_id
+            JOIN examination_timelines t
+                ON t.examination_id = s.examination_id
+            WHERE b.booking_id = ?
+              AND b.student_id = ?
+            """,
+            (booking_id, student_id)
+        ).fetchone()
+
+        if booking is None:
+            connection.rollback()
+            flash("Booking not found.", "error")
+            return redirect(url_for("student_dashboard"))
+
+        if booking["status"] != "Booked":
+            connection.rollback()
+            flash("This booking is already cancelled or completed.", "error")
+            return redirect(url_for("student_dashboard"))
+
+        if (
+            not booking["booking_end_date"]
+            or today > booking["booking_end_date"]
+        ):
+            connection.rollback()
+            flash("The cancellation deadline has passed.", "error")
+            return redirect(url_for("student_dashboard"))
+
+        # Preserve the booking record and mark it as cancelled
+        connection.execute(
+            """
+            UPDATE bookings
+            SET status = 'Cancelled'
+            WHERE booking_id = ? AND student_id = ?
+            """,
+            (booking_id, student_id)
+        )
+
+        # Restore the available seat
+        restored_seats = min(
+            booking["available_seats"] + 1,
+            booking["maximum_student_capacity"]
+        )
+
+        connection.execute(
+            """
+            UPDATE exam_slots
+            SET available_seats = ?,
+                status = 'Available'
+            WHERE slot_id = ?
+            """,
+            (restored_seats, booking["slot_id"])
+        )
+
+        connection.commit()
+        flash("Your examination booking has been cancelled.", "success")
+
+    except Exception:
+        connection.rollback()
+        app.logger.exception("Error while cancelling examination booking.")
+        flash("Unable to cancel booking. Please try again.", "error")
+
+    finally:
+        connection.close()
+
+    return redirect(url_for("student_dashboard"))
+
+
+# ==========================================
+# STUDENT BOOKING HISTORY AND RESULTS
+# ==========================================
+
+@app.route("/student/history")
+@role_required("student")
+def student_history():
+
+    student_id = session["user_id"]
+    connection = get_db_connection()
+
+    history = connection.execute(
+        """
+        SELECT
+            b.booking_id,
+            b.booking_date,
+            b.status,
+            s.slot_date,
+            s.start_time,
+            s.end_time,
+            e.exam_name,
+            e.exam_type,
+            c.course_code,
+            u.name AS examiner_name,
+            r.criterion_name,
+            r.maximum_marks,
+            es.marks_obtained,
+            es.remarks,
+            es.evaluated_at
+        FROM bookings b
+        JOIN exam_slots s ON b.slot_id = s.slot_id
+        JOIN examinations e ON s.examination_id = e.exam_id
+        JOIN courses c ON e.course_id = c.course_id
+        JOIN users u ON s.examiner_id = u.user_id
+        LEFT JOIN evaluation_scores es
+            ON es.booking_id = b.booking_id
+        LEFT JOIN exam_rubrics r
+            ON r.rubric_id = es.rubric_id
+        WHERE b.student_id = ?
+        ORDER BY s.slot_date DESC, b.booking_id DESC, r.rubric_id
+        """,
+        (student_id,)
+    ).fetchall()
+
+    connection.close()
+
+    return render_template(
+        "student_history.html",
+        history=history
+    )
+
+
+# ==========================================
+# STUDENT PROFILE UPDATE
+# ==========================================
+
+@app.route("/student/profile", methods=["GET", "POST"])
+@role_required("student")
+def student_profile():
+
+    student_id = session["user_id"]
+    connection = get_db_connection()
+
+    student = connection.execute(
+        """
+        SELECT user_id, name, email
+        FROM users
+        WHERE user_id = ? AND role = 'student'
+        """,
+        (student_id,)
+    ).fetchone()
+
+    if student is None:
+        connection.close()
+        flash("Student account not found.", "error")
+        return redirect(url_for("logout"))
+
+    if request.method == "POST":
+
+        name = request.form.get("name", "").strip()
+        email = request.form.get("email", "").strip().lower()
+
+        if not name or not email:
+            connection.close()
+            flash("Name and email are required.", "error")
+            return redirect(url_for("student_profile"))
+
+        try:
+            connection.execute(
+                """
+                UPDATE users
+                SET name = ?, email = ?
+                WHERE user_id = ? AND role = 'student'
+                """,
+                (name, email, student_id)
+            )
+
+            connection.commit()
+
+            # Update the name stored in the current session
+            session["name"] = name
+
+            connection.close()
+
+            flash("Profile updated successfully!", "success")
+            return redirect(url_for("student_profile"))
+
+        except sqlite3.IntegrityError:
+            connection.rollback()
+            connection.close()
+            flash("This email address is already registered.", "error")
+            return redirect(url_for("student_profile"))
+
+    connection.close()
+
+    return render_template(
+        "student_profile.html",
+        student=student
+    )
 
 # ==========================================
 # ADD COURSE

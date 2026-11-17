@@ -1,0 +1,44 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Student Profile | EMP</title>
+</head>
+<body>
+
+    <h1>Student Profile</h1>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% for category, message in messages %}
+            <p><strong>{{ message }}</strong></p>
+        {% endfor %}
+    {% endwith %}
+
+    <form method="POST">
+
+        <label>Student Name:</label><br>
+        <input
+            type="text"
+            name="name"
+            value="{{ student.name }}"
+            required
+        ><br><br>
+
+        <label>Email:</label><br>
+        <input
+            type="email"
+            name="email"
+            value="{{ student.email }}"
+            required
+        ><br><br>
+
+        <button type="submit">Update Profile</button>
+
+    </form>
+
+    <br>
+    <a href="{{ url_for('student_dashboard') }}">Back to Dashboard</a>
+
+</body>
+</html>

@@ -11,13 +11,163 @@
     <h1>Examination Management Portal</h1>
     <h2>Student Dashboard</h2>
 
-    <p>Welcome, {{ session.get('name') }}!</p>
+    <p>Welcome, {{ student.name }}!</p>
 
-    <p>You are logged in as a student.</p>
+    <p>
+    <a href="{{ url_for('student_history') }}">Booking History & Results</a>
+    |
+    <a href="{{ url_for('student_profile') }}">My Profile</a>
+    </p>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% for category, message in messages %}
+            <p><strong>{{ message }}</strong></p>
+        {% endfor %}
+    {% endwith %}
+
+    <hr>
+
+    <h2>Available Examination Slots</h2>
+
+<form method="GET" action="{{ url_for('student_dashboard') }}">
+
+    <input
+        type="text"
+        name="q"
+        placeholder="Search examination or course..."
+        value="{{ search_term }}"
+    >
+
+    <select name="exam_type">
+        <option value="">All Examination Types</option>
+
+        <option value="Midterm"
+            {% if exam_type_filter == "Midterm" %}selected{% endif %}>
+            Midterm
+        </option>
+
+        <option value="Viva"
+            {% if exam_type_filter == "Viva" %}selected{% endif %}>
+            Viva
+        </option>
+
+        <option value="Practical"
+            {% if exam_type_filter == "Practical" %}selected{% endif %}>
+            Practical
+        </option>
+
+        <option value="Project"
+            {% if exam_type_filter == "Project" %}selected{% endif %}>
+            Project
+        </option>
+
+        <option value="Assessment"
+            {% if exam_type_filter == "Assessment" %}selected{% endif %}>
+            Assessment
+        </option>
+    </select>
+
+    <input
+        type="date"
+        name="exam_date"
+        value="{{ date_filter }}"
+    >
+
+    <button type="submit">Search / Filter</button>
+
+    <a href="{{ url_for('student_dashboard') }}">Clear Filters</a>
+
+</form>
+
 
     <br>
 
-    <a href="{{ url_for('logout') }}">Logout</a>
+    <table border="1" cellpadding="10">
+        <tr>
+            <th>Examination</th>
+            <th>Course</th>
+            <th>Exam Type</th>
+            <th>Date</th>
+            <th>Time</th>
+            <th>Examiner</th>
+            <th>Available Seats</th>
+            <th>Action</th>
+        </tr>
+
+        {% for slot in available_slots %}
+        <tr>
+            <td>{{ slot.exam_name }}</td>
+            <td>{{ slot.course_code }}</td>
+            <td>{{ slot.exam_type }}</td>
+            <td>{{ slot.slot_date }}</td>
+            <td>{{ slot.start_time }} - {{ slot.end_time }}</td>
+            <td>{{ slot.examiner_name }}</td>
+            <td>{{ slot.available_seats }}</td>
+            <td>
+                <form method="POST"
+      action="{{ url_for('book_exam_slot', slot_id=slot.slot_id) }}">
+    <button type="submit">Book Slot</button>
+</form>
+            </td>
+        </tr>
+        {% else %}
+        <tr>
+            <td colspan="8">
+                No examination slots are currently available.
+            </td>
+        </tr>
+        {% endfor %}
+    </table>
+
+    <hr>
+
+    <h2>Upcoming Examinations</h2>
+
+    <table border="1" cellpadding="10">
+        <tr>
+            <th>Booking ID</th>
+            <th>Examination</th>
+            <th>Course</th>
+            <th>Date</th>
+            <th>Time</th>
+            <th>Examiner</th>
+            <th>Status</th>
+            <th>Action</th>
+        </tr>
+
+        {% for booking in upcoming_bookings %}
+        <tr>
+            <td>{{ booking.booking_id }}</td>
+            <td>{{ booking.exam_name }}</td>
+            <td>{{ booking.course_code }}</td>
+            <td>{{ booking.slot_date }}</td>
+            <td>{{ booking.start_time }} - {{ booking.end_time }}</td>
+            <td>{{ booking.examiner_name }}</td>
+            <td>{{ booking.status }}</td>
+            <td>
+        {% if today <= booking.booking_end_date %}
+            <form method="POST"
+              action="{{ url_for('cancel_booking', booking_id=booking.booking_id) }}"
+              onsubmit="return confirm('Are you sure you want to cancel this booking?');">
+            <button type="submit">Cancel Booking</button>
+            </form>
+        {% else %}
+            Cancellation Closed
+            {% endif %}
+</td>
+        </tr>
+        {% else %}
+        <tr>
+            <td colspan=8">You have no upcoming examinations.</td>
+        </tr>
+        {% endfor %}
+    </table>
+
+    <hr>
+
+    <p>
+        <a href="{{ url_for('logout') }}">Logout</a>
+    </p>
 
 </body>
 </html>
