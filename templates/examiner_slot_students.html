@@ -35,15 +35,16 @@
             <td>{{ student.booking_date }}</td>
             <td>{{ student.status }}</td>
             <td>
-                {% if student.total_rubrics > 0 and student.evaluated_rubrics == student.total_rubrics %}
-                    <strong>Evaluated</strong>
-                    <a href="{{ url_for('evaluate_student', booking_id=student.booking_id) }}">View/Edit</a>
-                {% else %}
-                    <a href="{{ url_for('evaluate_student', booking_id=student.booking_id) }}">
-                        Evaluate
-                    </a>
-                {% endif %}
-            </td>
+                {% if student.status == 'Booked' %}
+                <a href="{{ url_for('evaluate_student', booking_id=student.booking_id) }}">
+                    Evaluate
+                </a>
+            {% elif student.status == 'Completed' %}
+                Completed
+            {% else %}
+                Not available
+            {% endif %}
+        </td>
         </tr>
         {% else %}
         <tr>

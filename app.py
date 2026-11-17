@@ -1096,28 +1096,111 @@ def delete_course(course_id):
 # EXAMINATION MANAGEMENT
 # ==========================================
 
-# View all examinations
+
+
+# View all examinations with lifecycle status
 @app.route("/admin/examinations")
 @role_required("admin")
 def examinations():
+    today = date.today().isoformat()
     connection = get_db_connection()
 
     all_examinations = connection.execute(
         """
-        SELECT examinations.*, courses.course_code, courses.course_name
-        FROM examinations
-        JOIN courses ON examinations.course_id = courses.course_id
-        ORDER BY examinations.exam_id DESC
+        SELECT
+            e.*,
+            c.course_code,
+            c.course_name,
+            t.slot_creation_start_date,
+            t.slot_creation_end_date,
+            t.booking_start_date,
+            t.booking_end_date,
+            t.slot_creation_open,
+            t.booking_open,
+            COUNT(DISTINCT s.slot_id) AS total_slots,
+            COUNT(DISTINCT CASE
+                WHEN b.status = 'Booked' THEN b.booking_id
+            END) AS active_bookings,
+            COUNT(DISTINCT CASE
+                WHEN b.status = 'Completed' THEN b.booking_id
+            END) AS completed_bookings,
+            COUNT(DISTINCT b.booking_id) AS total_bookings
+        FROM examinations e
+        JOIN courses c ON e.course_id = c.course_id
+        LEFT JOIN examination_timelines t
+            ON e.exam_id = t.examination_id
+        LEFT JOIN exam_slots s
+            ON e.exam_id = s.examination_id
+        LEFT JOIN bookings b
+            ON s.slot_id = b.slot_id
+        GROUP BY e.exam_id
+        ORDER BY e.exam_id DESC
+        """
+    ).fetchall()
+
+    # Fetch slot dates before closing the connection
+    all_slots = connection.execute(
+        """
+        SELECT examination_id, slot_date
+        FROM exam_slots
         """
     ).fetchall()
 
     connection.close()
 
+    slots_by_exam = {}
+
+    for slot in all_slots:
+        slots_by_exam.setdefault(
+            slot["examination_id"], []
+        ).append(slot["slot_date"])
+
+    examinations_with_status = []
+
+    for row in all_examinations:
+        exam = dict(row)
+
+        if not exam["slot_creation_start_date"]:
+            lifecycle_status = "Draft"
+
+        elif (
+            exam["booking_open"] == 1
+            and exam["booking_start_date"] <= today
+            and today <= exam["booking_end_date"]
+        ):
+            lifecycle_status = "Booking Open"
+
+        elif (
+            exam["slot_creation_open"] == 1
+            and exam["slot_creation_start_date"] <= today
+            and today <= exam["slot_creation_end_date"]
+        ):
+            lifecycle_status = "Slot Creation"
+
+        elif (
+            slots_by_exam.get(exam["exam_id"])
+            and all(
+                slot_date < today
+                for slot_date in slots_by_exam[exam["exam_id"]]
+            )
+            and exam["active_bookings"] == 0
+            and (
+                exam["completed_bookings"] > 0
+                or exam["total_bookings"] == 0
+            )
+        ):
+            lifecycle_status = "Completed"
+
+        else:
+            lifecycle_status = "Closed"
+
+        exam["lifecycle_status"] = lifecycle_status
+        examinations_with_status.append(exam)
+
     return render_template(
         "examinations.html",
-        examinations=all_examinations
+        examinations=examinations_with_status
     )
-
 
 # Add a new examination
 @app.route("/admin/examinations/add", methods=["GET", "POST"])
@@ -2555,10 +2638,24 @@ def evaluate_student(booking_id):
                 (booking_id, rubric["rubric_id"], marks, remarks)
             )
 
+                # Mark the booking as completed after all rubric evaluations
+        connection.execute(
+            """
+            UPDATE bookings
+            SET status = 'Completed'
+            WHERE booking_id = ?
+            """,
+            (booking_id,)
+        )
+
         connection.commit()
         connection.close()
 
-        flash("Student evaluation saved successfully!", "success")
+        flash(
+            "Student evaluation saved successfully! "
+            "Booking marked as Completed.",
+            "success"
+        )
         return redirect(
             url_for("examiner_slot_students", slot_id=booking["slot_id"])
         )
