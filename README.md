@@ -1,66 +1,133 @@
-
 # Examination Management Portal (EMP)
 
-## Project Description
+## 1. Project Overview
 
-The Examination Management Portal is a web-based application designed to simplify and manage university examination activities.
+The Examination Management Portal is a web-based application developed using Python and Flask. It provides a centralized platform for managing examinations, scheduling examination slots, booking slots, evaluating students and maintaining examination records.
 
-The system provides three types of users: Admin, Examiner, and Student. Each user has access to specific functionalities based on their role.
+The application supports three user roles:
 
-## User Roles
+- **Admin:** Manages courses, examinations, examiners, rubrics, timelines and booking records.
+- **Examiner:** Manages assigned examination slots, views booked students and evaluates examinations.
+- **Student:** Views available slots, books examinations, manages bookings and views examination results and feedback.
 
-### 1. Admin
-- Manage courses and examinations.
-- Create and manage examination rubrics.
-- Approve and manage examiner accounts.
-- Manage examination slots and bookings.
-- View student and examiner information.
-
-### 2. Examiner
-- Register and log in to the portal.
-- Manage examiner profile.
-- View assigned examinations.
-- Create and manage examination slots.
-- Evaluate students and submit marks and remarks.
-
-### 3. Student
-- Register and log in to the portal.
-- Browse available examinations.
-- Search and filter examinations.
-- Book and cancel examination slots.
-- View booking history and examination results.
-
-## Technologies Used
+## 2. Technologies Used
 
 - Python
 - Flask
 - SQLite
-- HTML
-- CSS
+- HTML5
 - Jinja2
+- Git and GitHub
 
-## Project Structure
+## 3. Project Structure
 
-- `app.py` – Main Flask application.
-- `database.py` – Database connection and initialization.
-- `schema.sql` – Database schema.
-- `templates/` – HTML templates.
-- `static/` – CSS and static files.
-- `instance/` – SQLite database storage.
+```text
+Examination-Management-Portal/
+│
+├── app.py
+├── database.py
+├── schema.sql
+├── requirements.txt
+├── README.md
+│
+├── templates/
+│   ├── HTML templates for admin functionality
+│   ├── HTML templates for examiner functionality
+│   └── HTML templates for student functionality
+│
+├── instance/
+│   └── examination.db (created automatically)
+│
+└── .gitignore
+```
 
-## Running the Application
+## 4. Installation and Setup
 
-1. Create and activate a Python virtual environment.
-2. Install the dependencies using `requirements.txt`.
-3. Initialize the database using `database.py`.
-4. Run the Flask application using `app.py`.
+### Prerequisites
 
-## Database
+- Python 3.x
+- pip
+- Git (optional, for cloning the repository)
 
-The application uses SQLite as its database. Database tables and relationships are created programmatically using Python.
+### Step 1: Clone the repository
 
-## Project Information
+```bash
+git clone https://github.com/24f3004320/examination-management-portal.git
+cd examination-management-portal
+```
 
-Course: Modern Application Development I (MAD-I)
+### Step 2: Create a virtual environment
 
-Project: Examination Management Portal
+```bash
+py -m venv .venv
+```
+
+### Step 3: Activate the virtual environment
+
+For Windows PowerShell:
+
+```powershell
+.venv\Scripts\Activate.ps1
+```
+
+### Step 4: Install dependencies
+
+```bash
+pip install -r requirements.txt
+```
+
+### Step 5: Run the application
+
+```bash
+py app.py
+```
+
+The application will start locally. Open the URL displayed in the terminal (usually `http://127.0.0.1:5000/`) in a web browser.
+
+The SQLite database is stored in the `instance/` directory and is initialized by the application's database setup code.
+
+## 5. Default Administrator Account
+
+The application initializes a predefined administrator account.
+
+- **Email:** admin@emp.com
+- **Password:** Admin@123
+
+These are development/demo credentials. They should be changed before any real-world deployment.
+
+## 6. Main Functionalities
+
+### Administrator
+- Administrator authentication.
+- Course and examination management.
+- Examination rubric management.
+- Examiner approval and management.
+- Examination timeline configuration.
+- Booking and examination record management.
+
+### Examiner
+- Examiner registration and login.
+- Profile management.
+- Examination slot creation and management.
+- Viewing booked students.
+- Student evaluation using examination rubrics.
+- Submission of marks and remarks.
+
+### Student
+- Student registration and login.
+- Viewing and filtering available examination slots.
+- Booking and cancelling examination slots.
+- Viewing upcoming examinations.
+- Viewing booking history, results and examiner feedback.
+
+## 7. Database
+
+The application uses SQLite for persistent data storage. The database schema is defined in `schema.sql` and initialized through `database.py`.
+
+The database contains tables for users, examiner profiles, courses, examinations, examination rubrics, examination slots, bookings, evaluation scores and examination timelines.
+
+## 8. Version Control
+
+The project is maintained using Git and hosted in a private GitHub repository.
+
+Git was used to track development progress through milestone-specific commits and pushes.
